@@ -1,3 +1,4 @@
+import { matches } from '../../lib/search'
 import { LOCAL } from '@shared/workspace'
 import { useCallback, useState } from 'react'
 import type { Container, ContainerAction } from '@shared/docker'
@@ -20,7 +21,11 @@ export function DockerModule({ projectId }: { projectId: string }): React.JSX.El
           { id: 'volumes', label: 'Volumes' }
         ]}
       />
-      {tab === 'containers' ? <Containers projectId={projectId} /> : <Inventory tab={tab} />}
+      {tab === 'containers' ? (
+        <Containers projectId={projectId} />
+      ) : (
+        <Inventory key={tab} tab={tab} />
+      )}
     </>
   )
 }
@@ -118,29 +123,52 @@ function Containers({ projectId }: { projectId: string }): React.JSX.Element {
 }
 
 function Logs(props: { container: Container; onClose: () => void }): React.JSX.Element {
+  const [filter, setFilter] = useState('')
+  const [paused, setPaused] = useState(false)
   const { id, name } = props.container
   const { data, error } = useRemote(
     useCallback(() => window.devforge.docker.logs(id), [id]),
-    3000
+    paused ? undefined : 3000
   )
   return (
     <section className="panel logs" aria-label={`Logs de ${name}`}>
       <div className="panel-title">
         <span>Logs de {name}</span>
+        <input
+          type="search"
+          className="schema-search"
+          placeholder="Filtrar logs"
+          aria-label="Filtrar logs"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <button className="text-button" onClick={() => setPaused(!paused)}>
+          {paused ? 'Retomar' : 'Pausar'}
+        </button>
         <button className="text-button end" onClick={props.onClose}>
           Fechar
         </button>
       </div>
       <pre tabIndex={0}>
         {error ??
-          (data === null ? 'Carregando…' : data || 'Este container ainda não escreveu nada.')}
+          (data === null
+            ? 'Carregando…'
+            : filter
+              ? data
+                  .split('\n')
+                  .filter((line) => matches(filter, line))
+                  .join('\n') || 'Nenhuma linha encontrada.'
+              : data || 'Este container ainda não escreveu nada.')}
       </pre>
     </section>
   )
 }
 
 function Inventory({ tab }: { tab: 'images' | 'volumes' }): React.JSX.Element {
-  const { data, error } = useRemote(useCallback(() => window.devforge.docker.inventory(), []))
+  const [q, setQ] = useState('')
+  const { data, error, reload } = useRemote(
+    useCallback(() => window.devforge.docker.inventory(), [])
+  )
   if (error) return <ErrorBox>{error}</ErrorBox>
   if (!data) return <p className="hint">Carregando…</p>
   const rows =
@@ -155,19 +183,36 @@ function Inventory({ tab }: { tab: 'images' | 'volumes' }): React.JSX.Element {
           name: volume.name,
           detail: volume.driver
         }))
+  const visible = rows.filter((row) => matches(q, row.name, row.detail, row.key))
   if (rows.length === 0) {
     return <Empty title={tab === 'images' ? 'Nenhuma imagem' : 'Nenhum volume'} />
   }
   return (
-    <ul className="list">
-      {rows.map((row) => (
-        <li key={row.key}>
-          <div className="grow">
-            <strong>{row.name}</strong>
-            <span className="path">{row.detail}</span>
-          </div>
-        </li>
-      ))}
-    </ul>
+    <>
+      <div className="toolbar">
+        <input
+          className="grow"
+          type="search"
+          aria-label="Filtrar inventário"
+          placeholder="Nome, ID ou descrição"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <button className="button small" onClick={reload}>
+          Atualizar
+        </button>
+      </div>
+      {!visible.length && <p className="hint">Nenhum resultado.</p>}
+      <ul className="list">
+        {visible.map((row) => (
+          <li key={row.key}>
+            <div className="grow">
+              <strong>{row.name}</strong>
+              <span className="path">{row.detail}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }

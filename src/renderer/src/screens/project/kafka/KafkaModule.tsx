@@ -1,3 +1,4 @@
+import { matches } from '../../../lib/search'
 import { LOCAL } from '@shared/workspace'
 import { useCallback, useState, type FormEvent } from 'react'
 import type { KafkaMessage, KafkaOverview } from '@shared/kafka'
@@ -108,6 +109,8 @@ interface TopicsProps {
 
 function Topics({ projectId, overview, onChanged }: TopicsProps): React.JSX.Element {
   const api = window.devforge.kafka
+  const [filter, setFilter] = useState('')
+  const [find, setFind] = useState('')
   const [topic, setTopic] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [partitions, setPartitions] = useState(3)
@@ -117,7 +120,10 @@ function Topics({ projectId, overview, onChanged }: TopicsProps): React.JSX.Elem
   const action = useAction()
 
   const open = async (next: string): Promise<void> => {
-    if (next !== topic) setMessages(null)
+    if (next !== topic) {
+      setMessages(null)
+      setFind('')
+    }
     setTopic(next)
     const result = await action.run(api.messages(projectId, next))
     if (result) setMessages(result.value)
@@ -143,18 +149,35 @@ function Topics({ projectId, overview, onChanged }: TopicsProps): React.JSX.Elem
       <div className="split">
         <div className="stack">
           <h2>Tópicos</h2>
+          <input
+            className="tool-filter"
+            type="search"
+            aria-label="Filtrar tópicos"
+            placeholder="Buscar tópico"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          {filter && !overview.topics.some((t) => matches(filter, t.name)) && (
+            <p className="hint">Nenhum resultado.</p>
+          )}
           {overview.topics.length === 0 && <p className="hint">Nenhum tópico ainda.</p>}
           <ul className="menu" aria-label="Tópicos">
-            {overview.topics.map((item) => (
-              <li key={item.name}>
-                <button aria-current={item.name === topic} onClick={() => open(item.name)}>
-                  <span>{item.name}</span>
-                  <small>
-                    {item.messages} msg · {item.partitions}p
-                  </small>
-                </button>
-              </li>
-            ))}
+            {overview.topics
+              .filter((t) => matches(filter, t.name))
+              .map((item) => (
+                <li key={item.name}>
+                  <button
+                    disabled={action.busy}
+                    aria-current={item.name === topic}
+                    onClick={() => open(item.name)}
+                  >
+                    <span>{item.name}</span>
+                    <small>
+                      {item.messages} msg · {item.partitions}p
+                    </small>
+                  </button>
+                </li>
+              ))}
           </ul>
           <form className="stack" onSubmit={create}>
             <label className="field">
@@ -196,7 +219,20 @@ function Topics({ projectId, overview, onChanged }: TopicsProps): React.JSX.Elem
           {!topic && <Empty title="Escolha um tópico">Para ver e enviar mensagens.</Empty>}
           {topic && (
             <>
-              <h2>{topic}</h2>
+              <div className="toolbar">
+                <h2>{topic}</h2>
+                <button className="button small" disabled={action.busy} onClick={() => open(topic)}>
+                  Atualizar mensagens
+                </button>
+              </div>
+              <input
+                type="search"
+                className="tool-filter"
+                placeholder="Filtrar mensagens recebidas"
+                aria-label="Filtrar mensagens"
+                value={find}
+                onChange={(e) => setFind(e.target.value)}
+              />
               <form className="toolbar" onSubmit={send}>
                 <input
                   aria-label="Chave"
@@ -230,17 +266,19 @@ function Topics({ projectId, overview, onChanged }: TopicsProps): React.JSX.Elem
                       </tr>
                     </thead>
                     <tbody>
-                      {messages.map((message) => (
-                        <tr key={`${message.partition}:${message.offset}`}>
-                          <td>{new Date(message.timestamp).toLocaleString('pt-BR')}</td>
-                          <td>{message.partition}</td>
-                          <td>{message.offset}</td>
-                          <td className={message.key === null ? 'null' : ''}>
-                            {message.key ?? 'sem chave'}
-                          </td>
-                          <td title={message.value ?? undefined}>{message.value}</td>
-                        </tr>
-                      ))}
+                      {messages
+                        .filter((m) => matches(find, m.key, m.value, m.partition, m.offset))
+                        .map((message) => (
+                          <tr key={`${message.partition}:${message.offset}`}>
+                            <td>{new Date(message.timestamp).toLocaleString('pt-BR')}</td>
+                            <td>{message.partition}</td>
+                            <td>{message.offset}</td>
+                            <td className={message.key === null ? 'null' : ''}>
+                              {message.key ?? 'sem chave'}
+                            </td>
+                            <td title={message.value ?? undefined}>{message.value}</td>
+                          </tr>
+                        ))}
                     </tbody>
                   </table>
                 </div>

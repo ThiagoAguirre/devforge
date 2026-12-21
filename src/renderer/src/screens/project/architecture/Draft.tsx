@@ -84,6 +84,16 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
     )
   }
 
+  const exportDiagram = (): void => {
+    const url = URL.createObjectURL(
+      new Blob([toMermaid(toGraph(nodes, edges))], { type: 'text/plain;charset=utf-8' })
+    )
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'arquitetura.mmd'
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+  }
   const copy = async (): Promise<void> => {
     await navigator.clipboard.writeText(toMermaid(toGraph(nodes, edges)))
     setCopied(true)
@@ -93,6 +103,9 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
   return (
     <>
       <div className="toolbar">
+        <button className="button small" onClick={exportDiagram} disabled={!nodes.length}>
+          Baixar .mmd
+        </button>
         <select
           aria-label="Adicionar caixa"
           value=""

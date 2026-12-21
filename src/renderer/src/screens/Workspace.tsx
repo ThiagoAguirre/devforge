@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type ComponentProps } from 'react'
+import { Circuit } from '../components/Circuit'
 import { LOCAL } from '@shared/workspace'
 import type { Connection } from '@shared/database'
 import type { Project } from '@shared/types'
@@ -104,7 +105,7 @@ export function Workspace(props: Props): React.JSX.Element {
             </header>
             {active !== 'database' && (
               <div className="module">
-                {active === 'redis' && <RedisModule />}
+                {active === 'redis' && <RedisModule projectId={LOCAL} />}
                 {active === 'docker' && <DockerModule projectId={LOCAL} />}
                 {active === 'networks' && <NetworksModule projectId={LOCAL} />}
                 {active === 'kafka' && <KafkaModule projectId={LOCAL} />}
@@ -136,7 +137,7 @@ function useCatalog(): {
   connections: ReturnType<typeof useRemote<Connection[]>>
 } {
   const projects = useRemote(useCallback(() => window.devforge.projects.list(), []))
-  const connections = useRemote(useCallback(() => window.devforge.database.list(LOCAL), []))
+  const connections = useRemote(useCallback(() => window.devforge.database.all(), []))
   return { projects, connections }
 }
 
@@ -149,20 +150,83 @@ function Start({ onNew, onOpen, open }: Props & { open: Open }): React.JSX.Eleme
     const result = await action.run(window.devforge.projects.openFolder())
     if (result?.value) onOpen(result.value)
   }
-  const visible = connections.data?.filter((c) =>
-    norm([c.name, c.host, c.port, c.database, c.kind].join(' ')).includes(norm(filter.trim()))
-  )
+  const [tab, setTab] = useState('Tudo')
+  const [stars, setStars] = useState<string[]>(() => {
+    try {
+      const ids: unknown = JSON.parse(localStorage.getItem('devforge.stars') ?? '[]')
+      return Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []
+    } catch {
+      return []
+    }
+  })
+  const [warning, setWarning] = useState('')
+  const favorite = (id: string): void => {
+    const next = stars.includes(id) ? stars.filter((old) => old !== id) : [...stars, id]
+    setStars(next)
+    try {
+      localStorage.setItem('devforge.stars', JSON.stringify(next))
+    } catch {
+      setWarning('Os favoritos ficarão disponíveis apenas nesta sessão.')
+    }
+  }
+  const recent = projects.data?.[0]
+  const owners = new Map(projects.data?.map((p) => [p.id, p]))
+  const items = [
+    ...(connections.data ?? [])
+      .map((c) => {
+        const owner = owners.get(c.projectId)
+        const label = DATABASES.find((d) => d.id === c.kind)?.label ?? c.kind
+        return {
+          id: c.id,
+          name: c.name,
+          path: c.host + ':' + c.port + '/' + c.database,
+          kind: c.kind,
+          label,
+          context: owner?.name ?? 'Avulsa',
+          db: c,
+          run: () =>
+            owner
+              ? onOpen(owner, { module: 'database', connectionId: c.id })
+              : open('database', c.id)
+        }
+      })
+      .filter((item) => item.db.projectId === LOCAL || owners.has(item.db.projectId)),
+    ...(projects.data ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      path: p.path,
+      kind: 'folder',
+      label: 'Projeto',
+      context: 'Pasta local',
+      db: null,
+      run: () => onOpen(p)
+    }))
+  ]
+  const visible = items
+    .filter((item) => {
+      if (tab === 'Favoritos' && !stars.includes(item.id)) return false
+      if (tab === 'Bancos' && !item.db) return false
+      if (tab === 'Projetos' && item.db) return false
+      const haystack = norm([item.name, item.path, item.kind, item.context, item.label].join(' '))
+      return norm(filter.trim())
+        .split(/\s+/)
+        .every((term) => haystack.includes(term))
+    })
+    .sort((a, b) => Number(stars.includes(b.id)) - Number(stars.includes(a.id)))
   return (
     <div className="start-body">
       <header>
-        <div>
-          <div className="eyebrow">DevForge</div>
-          <h1>Área de trabalho</h1>
+        <h1>Área de trabalho</h1>
+        <div className="row">
+          <button className="button" disabled={action.busy} onClick={folder}>
+            <Icon name="folder" size={17} />
+            Abrir pasta
+          </button>
+          <button className="button primary" onClick={() => picker.current?.showModal()}>
+            <Icon name="plus" size={17} />
+            Nova conexão
+          </button>
         </div>
-        <button className="button primary" onClick={() => picker.current?.showModal()}>
-          <Icon name="plus" size={17} />
-          Nova conexão
-        </button>
       </header>
       <dialog className="finder" ref={picker} aria-label="Nova conexão">
         <div className="start-title">
@@ -189,89 +253,149 @@ function Start({ onNew, onOpen, open }: Props & { open: Open }): React.JSX.Eleme
             </button>
           ))}
       </dialog>
-      <div className="quick">
-        {tools
-          .filter((t) => ['database', 'redis', 'docker', 'aws'].includes(t[0]))
-          .map(([id, icon, label, desc]) => (
-            <button key={id} onClick={() => open(id)}>
-              <Icon name={icon} size={23} />
-              <strong>{label}</strong>
-              <small>{desc}</small>
+      <ErrorBox>{projects.error ?? connections.error ?? action.error}</ErrorBox>
+      <section className="resume">
+        <Circuit />
+        <div className="resume-inner">
+          <div className="resume-caption">
+            <Icon name="folder" size={15} />
+            {recent ? 'Último projeto' : 'Primeiros passos'}
+          </div>
+          <h2 title={recent?.name}>{recent?.name ?? 'Comece com uma pasta'}</h2>
+          <p className={recent ? 'path' : 'hint'} title={recent?.path}>
+            {recent?.path ??
+              'Abra um projeto para usar o terminal ou conecte um serviço sem precisar de uma pasta.'}
+          </p>
+          <div className="row">
+            {recent ? (
+              <>
+                <button className="button resume-open" onClick={() => onOpen(recent)}>
+                  Abrir projeto <Icon name="arrow" size={16} />
+                </button>
+                <button className="button" onClick={() => onOpen(recent, { module: 'terminal' })}>
+                  <Icon name="terminal" size={16} />
+                  Terminal
+                </button>
+                <button className="button" onClick={() => onOpen(recent, { module: 'docker' })}>
+                  <Icon name="docker" size={16} />
+                  Docker
+                </button>
+              </>
+            ) : (
+              <button className="button resume-open" onClick={onNew}>
+                <Icon name="plus" size={16} />
+                Novo projeto
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+      <div className="shelf">
+        <div className="scope-tabs">
+          {['Tudo', 'Favoritos', 'Bancos', 'Projetos'].map((label) => (
+            <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>
+              {label}
             </button>
           ))}
-      </div>
-      <div className="start-panels">
-        <section>
-          <div className="start-title">
-            <h2>Conexões avulsas</h2>
-            <span>{connections.data?.length}</span>
-          </div>
+        </div>
+        <label className="catalog-search">
+          <Icon name="search" size={16} />
           <input
-            className="tool-filter"
-            placeholder="Filtrar por nome, servidor ou banco"
-            aria-label="Filtrar conexões"
             type="search"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(event) => setFilter(event.target.value)}
+            placeholder="Nome, servidor ou pasta"
+            aria-label="Filtrar área de trabalho"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) visible[0]?.run()
+            }}
           />
-          <ErrorBox>{connections.error}</ErrorBox>
-          {visible?.map((c) => (
-            <button className="catalog-row" key={c.id} onClick={() => open('database', c.id)}>
-              <Icon name="database" size={18} />
-              <span>
-                <strong>{c.name}</strong>
-                <small>
-                  {DATABASES.find((d) => d.id === c.kind)?.label} · {c.host}:{c.port}/{c.database}
-                </small>
-              </span>
-              {c.readOnly && <em>Somente leitura</em>}
-              <Icon name="arrow" size={16} />
-            </button>
-          ))}
-          {visible?.length === 0 &&
-            (filter ? (
-              <p className="hint">Nenhuma conexão encontrada.</p>
-            ) : (
-              <div className="first-use">
-                <Icon name="database" size={28} />
-                <strong>Conecte seu primeiro banco</strong>
-                <p>Use PostgreSQL, MySQL ou MongoDB sem abrir uma pasta.</p>
-                <button onClick={() => open('database', 'new')}>Adicionar conexão →</button>
-              </div>
-            ))}
-        </section>
-        <section>
-          <div className="start-title">
-            <h2>Projetos recentes</h2>
-            <button onClick={() => open('projects')}>Ver todos</button>
-          </div>
-          <ErrorBox>{projects.error ?? action.error}</ErrorBox>
-          {projects.data?.slice(0, 5).map((p) => (
-            <button className="catalog-row" key={p.id} onClick={() => onOpen(p)}>
-              <Icon name="folder" size={19} />
-              <span>
-                <strong>{p.name}</strong>
-                <small>{p.path}</small>
-              </span>
-              <Icon name="arrow" size={16} />
-            </button>
-          ))}
-          {projects.data?.length === 0 && (
-            <p className="hint">
-              Abra um projeto para acessar o terminal, as conexões vinculadas e a arquitetura do
-              código.
-            </p>
-          )}
-          <div className="row">
-            <button className="button small" disabled={action.busy} onClick={folder}>
-              Abrir pasta
-            </button>
-            <button className="button small" onClick={onNew}>
-              Novo projeto
-            </button>
-          </div>
-        </section>
+        </label>
       </div>
+      {warning && <p role="status">{warning}</p>}
+      <div className="directory">
+        <div className="directory-line directory-head">
+          <span>Nome e localização</span>
+          <span>Tipo</span>
+          <span>Vínculo</span>
+        </div>
+        {visible.map((item) => (
+          <div key={item.id} className="directory-entry">
+            <button className="directory-line" onClick={item.run}>
+              <span className="entry-label">
+                <span className={'glyph ' + item.kind}>
+                  <Icon name={item.db ? 'database' : 'folder'} size={18} />
+                </span>
+                <span>
+                  <strong>
+                    {item.name}
+                    {item.db?.readOnly && <em>Leitura</em>}
+                  </strong>
+                  <small title={item.path}>{item.path}</small>
+                </span>
+              </span>
+              <span>{item.label}</span>
+              <span title={item.context}>{item.context}</span>
+            </button>
+            <div className="entry-actions">
+              {item.db && <Probe connection={item.db} />}
+              <button
+                className="pin"
+                aria-label={'Favorito · ' + item.name}
+                title={stars.includes(item.id) ? 'Desafixar' : 'Favoritar'}
+                aria-pressed={stars.includes(item.id)}
+                onClick={() => favorite(item.id)}
+              >
+                <Icon name="star" size={17} />
+              </button>
+            </div>
+          </div>
+        ))}
+        {visible.length === 0 && (
+          <div className="first-use">
+            {projects.loading || connections.loading
+              ? 'Carregando…'
+              : filter
+                ? 'Nenhum resultado.'
+                : tab === 'Favoritos'
+                  ? 'Use a estrela ao lado de um banco ou projeto para fixá-lo aqui.'
+                  : 'Nenhum item nesta lista.'}
+            {filter ? (
+              <button onClick={() => setFilter('')}>Limpar busca</button>
+            ) : tab === 'Projetos' ? (
+              <button onClick={onNew}>Novo projeto</button>
+            ) : (
+              tab !== 'Favoritos' && (
+                <button onClick={() => picker.current?.showModal()}>Adicionar conexão</button>
+              )
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Probe({ connection }: { connection: Connection }): React.JSX.Element {
+  const [status, setStatus] = useState<string>()
+  const action = useAction()
+  const check = async (): Promise<void> => {
+    setStatus(undefined)
+    const result = await action.run(window.devforge.database.test(connection))
+    if (result) setStatus(result.value)
+  }
+  return (
+    <div className="probe">
+      <button
+        disabled={action.busy}
+        className={action.error ? 'bad' : status ? 'good' : ''}
+        onClick={check}
+        aria-label={'Testar ' + connection.name}
+      >
+        <Icon name="pulse" size={15} />
+        {action.busy ? 'Testando' : action.error ? 'Falhou' : status ? 'OK' : 'Testar'}
+      </button>
+      {(status || action.error) && <span role="status">{action.error ?? status}</span>}
     </div>
   )
 }
@@ -282,21 +406,7 @@ function Finder({
   close
 }: Props & { open: Open; close: () => void }): React.JSX.Element {
   const { projects, connections } = useCatalog()
-  const linked = useRemote(
-    useCallback(async () => {
-      const list = await window.devforge.projects.list()
-      if (!list.ok) return list
-      const results = await Promise.all(
-        list.value.map(async (p) => ({ p, result: await window.devforge.database.list(p.id) }))
-      )
-      return {
-        ok: true as const,
-        value: results.flatMap(({ p, result }) =>
-          result.ok ? result.value.map((c) => ({ p, c })) : []
-        )
-      }
-    }, [])
-  )
+  const owners = new Map(projects.data?.map((p) => [p.id, p]))
   const ref = useRef<HTMLDialogElement>(null)
   const [q, setQ] = useState('')
   const [index, setIndex] = useState(0)
@@ -312,18 +422,29 @@ function Finder({
       desc: p.path,
       run: () => onOpen(p)
     })),
-    ...(connections.data ?? []).map((c) => ({
-      icon: 'database' as const,
-      label: c.name,
-      desc: 'Avulsa · ' + c.kind + ' · ' + c.host + ':' + c.port + '/' + c.database,
-      run: () => open('database', c.id)
-    })),
-    ...(linked.data ?? []).map(({ p, c }) => ({
-      icon: 'database' as const,
-      label: c.name,
-      desc: p.name + ' · ' + c.kind + ' · ' + c.host + ':' + c.port + '/' + c.database,
-      run: () => onOpen(p, { module: 'database', connectionId: c.id })
-    }))
+    ...(connections.data ?? [])
+      .filter((c) => c.projectId === LOCAL || owners.has(c.projectId))
+      .map((c) => {
+        const owner = owners.get(c.projectId)
+        return {
+          icon: 'database' as const,
+          label: c.name,
+          desc:
+            (owner?.name ?? 'Avulsa') +
+            ' · ' +
+            c.kind +
+            ' · ' +
+            c.host +
+            ':' +
+            c.port +
+            '/' +
+            c.database,
+          run: () =>
+            owner
+              ? onOpen(owner, { module: 'database', connectionId: c.id })
+              : open('database', c.id)
+        }
+      })
   ].filter((row) =>
     norm(q.trim())
       .split(/\s+/)
@@ -357,6 +478,7 @@ function Finder({
         />
         <button onClick={close}>Esc</button>
       </div>
+      <ErrorBox>{projects.error ?? connections.error}</ErrorBox>
       <div className="matches">
         {rows.map(({ label, desc, icon, run }, i) => (
           <button

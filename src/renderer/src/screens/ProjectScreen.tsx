@@ -126,7 +126,7 @@ export function ProjectScreen({
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
-                {active === 'redis' && <RedisModule />}
+                {active === 'redis' && <RedisModule projectId={projectId} />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
                 {active === 'networks' && <NetworksModule projectId={projectId} />}
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}

@@ -1,4 +1,4 @@
-import type { RedisEndpoint, KeyPage, KeyInfo } from './redis'
+import type { RedisEndpoint, RedisProfile, KeyPage, KeyInfo } from './redis'
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
 import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
@@ -48,6 +48,7 @@ export interface Api {
     ): TerminalSnapshot
   }
   database: {
+    all(): Connection[]
     list(projectId: string): Connection[]
     /** Conexão deduzida do Docker Compose, para preencher o formulário */
     suggest(projectId: string): ConnectionSuggestion | null
@@ -59,6 +60,8 @@ export interface Api {
     run(connectionId: string, text: string, requestId: string): QueryResult
   }
   redis: {
+    profiles(projectId: string): RedisProfile[]
+    saveProfiles(projectId: string, profiles: RedisProfile[]): null
     scan(endpoint: RedisEndpoint, pattern: string, cursor: string): KeyPage
     inspect(endpoint: RedisEndpoint, key: string): KeyInfo
   }
@@ -121,8 +124,8 @@ export const METHODS = {
     'defaultParent'
   ],
   terminal: ['open'],
-  database: ['list', 'suggest', 'save', 'remove', 'test', 'schema', 'run'],
-  redis: ['scan', 'inspect'],
+  database: ['all', 'list', 'suggest', 'save', 'remove', 'test', 'schema', 'run'],
+  redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
   docker: ['containers', 'logs', 'act', 'inventory', 'networks'],
   architecture: ['detected', 'draft', 'saveDraft'],
   checklists: ['done', 'save'],

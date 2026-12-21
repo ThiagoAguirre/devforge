@@ -174,9 +174,31 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
         table.columns.some((column) => column.name.toLowerCase().includes(term))
     )
   }, [schema.data, filter])
-  const [text, setText] = useState('')
+  type Tab = { id: number; text: string; result: QueryResult | null }
+  const next = useRef(2)
+  const [tabs, setTabs] = useState<Tab[]>([{ id: 1, text: '', result: null }])
+  const [active, setActive] = useState(1)
+  const { text, result } = tabs.find((tab) => tab.id === active)!
+  const update = (patch: Partial<Tab>, target = active): void =>
+    setTabs((list) => list.map((tab) => (tab.id === target ? { ...tab, ...patch } : tab)))
+  const setText = (value: string): void => update({ text: value })
+  const add = (value = ''): number => {
+    const id = next.current++
+    setTabs((list) => [...list, { id, text: value, result: null }])
+    setActive(id)
+    action.clear()
+    return id
+  }
+  const close = (tab: Tab): void => {
+    if (tab.text.trim() && !window.confirm('Fechar a consulta ' + tab.id + ' e descartar o texto?'))
+      return
+    const rest = tabs.filter((t) => t.id !== tab.id)
+    setTabs(rest)
+    if (active === tab.id) setActive(rest[rest.length - 1].id)
+    action.clear()
+  }
   const [request, setRequest] = useState('')
-  const [result, setResult] = useState<QueryResult | null>(null)
+
   const [pending, setPending] = useState<string | null>(null)
   const action = useAction()
   const selection = useRef<() => string>(() => '')
@@ -199,7 +221,7 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
     return done
   }
 
-  const run = async (query: string): Promise<void> => {
+  const run = async (query: string, target = active): Promise<void> => {
     if (action.busy) return
     if (
       kind !== 'mongo' &&
@@ -211,12 +233,12 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
     ) {
       return
     }
-    setResult(null)
+    update({ result: null }, target)
     const done = await cancellable((requestId) =>
       window.devforge.database.run(id, query, requestId)
     )
     if (!done) return
-    setResult(done.value)
+    update({ result: done.value }, target)
     if (done.value.affected !== null) void schema.reload()
   }
 
@@ -228,13 +250,19 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
         requestId
       )
     )
-    if (done) setText(done.value.text)
+    if (done) {
+      if (text.trim()) add(done.value.text)
+      else setText(done.value.text)
+    }
   }
 
   const browse = (table: SchemaTable): void => {
     const query = browseQuery(table, kind)
-    setText(query)
-    void run(query)
+    if (text.trim() && text !== query) void run(query, add(query))
+    else {
+      setText(query)
+      void run(query)
+    }
   }
 
   return (
@@ -288,6 +316,34 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
         </div>
       </aside>
       <div className="query">
+        <div className="query-tabs">
+          {tabs.map((tab) => (
+            <div key={tab.id} className={tab.id === active ? 'selected' : ''}>
+              <button
+                disabled={action.busy}
+                aria-pressed={tab.id === active}
+                onClick={() => {
+                  setActive(tab.id)
+                  action.clear()
+                }}
+              >
+                Consulta {tab.id}
+              </button>
+              {tabs.length > 1 && (
+                <button
+                  disabled={action.busy}
+                  aria-label={'Fechar consulta ' + tab.id}
+                  onClick={() => close(tab)}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <button aria-label="Nova consulta" disabled={action.busy} onClick={() => add()}>
+            ＋
+          </button>
+        </div>
         {projectId !== LOCAL && (
           <form className="ask" onSubmit={generate}>
             <input
@@ -303,6 +359,7 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
         )}
         <div className="panel editor-panel">
           <CodeEditor
+            key={active}
             kind={kind}
             value={text}
             completion={completion}
@@ -334,7 +391,7 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
           </span>
         </div>
         <ErrorBox>{action.error}</ErrorBox>
-        {result && <ResultTable result={result} />}
+        {result && <ResultTable key={active} result={result} />}
         {!result && !action.error && !action.busy && text === '' && (
           <Empty title="Escreva uma consulta">
             Ou abra uma tabela ao lado e clique em &ldquo;Ver dados&rdquo;.

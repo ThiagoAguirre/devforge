@@ -6,6 +6,7 @@ export interface RedisEndpoint {
   password: string
   db: number
 }
+export type RedisProfile = Omit<RedisEndpoint, 'password'> & { name: string }
 export interface KeyPage {
   cursor: string
   keys: string[]

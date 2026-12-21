@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { EventEmitter } from 'node:events'
+import net from 'node:net'
+import { openAppDatabase } from '../src/main/core/database'
+import { ProjectService } from '../src/main/modules/projects/application/project-service'
+import { SqliteProjectRepository } from '../src/main/modules/projects/infra/sqlite-project-repository'
+import { LOCAL } from '../src/shared/workspace'
+import { redisProfiles } from '../src/main/ipc/schemas'
+import { inspect, scan } from '../src/main/modules/redis/client'
+import { matches } from '../src/renderer/src/lib/search'
+
+test('As conexões avulsas sobrevivem à remoção de uma pasta', () => {
+  const db = openAppDatabase(':memory:')
+  try {
+    const repo = new SqliteProjectRepository(db)
+    const projects = new ProjectService(repo)
+    const now = new Date().toISOString()
+    for (const id of ['a', 'b'])
+      repo.add({
+        name: id,
+        path: '/dev/' + id,
+        id,
+        agent: null,
+        description: '',
+        createdAt: now,
+        lastOpenedAt: now
+      })
+    const add = db.prepare('INSERT INTO connections VALUES(?,?,?,NULL)')
+    add.run('local', LOCAL, '{}')
+    add.run('pasta', 'a', '{}')
+    assert.equal(projects.list().length, 2)
+    assert.throws(() => projects.get(LOCAL))
+    projects.forget('a')
+    assert.deepEqual(
+      db
+        .prepare('SELECT id FROM connections')
+        .all()
+        .map((r) => r.id),
+      ['local']
+    )
+  } finally {
+    db.close()
+  }
+})
+
+test('A troca rápida de projetos atualiza o último acesso', () => {
+  const db = openAppDatabase(':memory:')
+  try {
+    const repo = new SqliteProjectRepository(db)
+    const projects = new ProjectService(repo)
+    const now = new Date(Date.now() - 2000).toISOString()
+    repo.add({
+      name: 'A',
+      path: '/a',
+      id: 'a',
+      agent: null,
+      description: '',
+      createdAt: now,
+      lastOpenedAt: now
+    })
+    projects.markOpened(projects.get('a'))
+    assert.notEqual(projects.get('a').lastOpenedAt, now)
+  } finally {
+    db.close()
+  }
+})
+
+test('Busca aceita vários termos, acentos e números de porta', () => {
+  assert.ok(matches('5432 catalogo', 'Catálogo', 5432))
+  assert.ok(!matches('docker 80', 'Docker', 6379))
+})
+
+const endpoint = {
+  host: 'localhost',
+  port: 6379,
+  tls: false,
+  user: 'demo',
+  password: 'sample',
+  db: 1
+}
+test('O perfil Redis nunca contém uma senha', () => {
+  const [profile] = redisProfiles.parse([{ name: 'Teste', ...endpoint }])
+  assert.equal('password' in profile, false)
+  assert.throws(() => redisProfiles.parse([{ ...profile, port: 0 }]))
+})
+
+test('Redis interpreta pacotes fragmentados, páginas, TTL e prévias sem gravar dados', async (t) => {
+  const packets: Record<string, string> = {
+    AUTH: '+OK',
+    SELECT: '+OK',
+    TYPE: '+string',
+    TTL: ':127',
+    GETRANGE: '$5\r\nhello',
+    SCAN: '*2\r\n$1\r\n0\r\n*2\r\n$3\r\nabc\r\n$3\r\nabc',
+    LRANGE: '*2\r\n$1\r\na\r\n$1\r\nb',
+    HSCAN: '*2\r\n$1\r\n1\r\n*2\r\n$1\r\na\r\n$1\r\nb'
+  }
+  const seen: string[] = []
+  t.mock.method(net, 'connect', () => {
+    const socket = Object.assign(new EventEmitter(), {
+      destroy: () => undefined,
+      write(data: string): void {
+        const command = data.split('\r\n')[2]
+        seen.push(command)
+        const answer = packets[command] + '\r\n'
+        setImmediate(() => {
+          socket.emit('data', Buffer.from(answer.slice(0, 2)))
+          socket.emit('data', Buffer.from(answer.slice(2)))
+        })
+      }
+    })
+    setImmediate(() => socket.emit('connect'))
+    return socket
+  })
+  assert.deepEqual(await scan(endpoint, '*', '0'), { keys: ['abc'], cursor: '0', omitted: 0 })
+  assert.deepEqual(await inspect(endpoint, 'abc'), {
+    type: 'string',
+    ttl: 127,
+    preview: 'hello',
+    truncated: false
+  })
+  assert.deepEqual(seen, [
+    'AUTH',
+    'SELECT',
+    'SCAN',
+    'AUTH',
+    'SELECT',
+    'TYPE',
+    'TTL',
+    'AUTH',
+    'SELECT',
+    'GETRANGE'
+  ])
+  packets.TYPE = '+list'
+  assert.equal((await inspect(endpoint, 'abc')).preview, '"a"\n"b"')
+  packets.TYPE = '+hash'
+  assert.deepEqual(await inspect(endpoint, 'abc'), {
+    type: 'hash',
+    ttl: 127,
+    preview: '"a" → "b"',
+    truncated: true
+  })
+  packets.AUTH = '-WRONGPASS failed'
+  await assert.rejects(scan(endpoint, '*', '0'), /senha/)
+})

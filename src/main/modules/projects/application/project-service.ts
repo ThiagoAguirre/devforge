@@ -8,6 +8,7 @@ import type { ProjectRepository } from '../domain/project-repository'
 import { scaffoldFiles } from '../domain/scaffold'
 
 export class ProjectService {
+  private lastProjectId?: string
   constructor(private readonly repository: ProjectRepository) {}
 
   list(): Project[] {
@@ -51,7 +52,9 @@ export class ProjectService {
 
   markOpened(project: Project): void {
     // A visão geral se atualiza sozinha; uma gravação por minuto basta
-    if (Date.now() - Date.parse(project.lastOpenedAt) < 60_000) return
+    if (project.id === this.lastProjectId && Date.now() - Date.parse(project.lastOpenedAt) < 60_000)
+      return
+    this.lastProjectId = project.id
     this.repository.touch(project.id, new Date().toISOString())
   }
 

@@ -46,6 +46,10 @@ function explain(error: unknown): UserError {
 export class DatabaseService {
   constructor(private readonly store: ConnectionStore) {}
 
+  all(): Connection[] {
+    return this.store.all()
+  }
+
   list(projectId: string): Connection[] {
     return this.store.list(projectId)
   }

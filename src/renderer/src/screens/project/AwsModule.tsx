@@ -1,3 +1,4 @@
+import { matches } from '../../lib/search'
 import { useCallback, useState } from 'react'
 import type {
   AwsMetric,
@@ -52,6 +53,7 @@ const REGIONS = [
 ]
 
 export function AwsModule({ projectId }: { projectId: string }): React.JSX.Element {
+  const [q, setQ] = useState('')
   const api = window.devforge.aws
   const saved = useRemote(useCallback(() => api.settings(projectId), [api, projectId]))
   const profiles = useRemote(useCallback(() => api.profiles(), [api]))
@@ -66,6 +68,7 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
     if (!settings) return
     setChanged({ ...settings, ...part })
     // Os dados na tela são da conta anterior
+    setQ('')
     setOverview(null)
     setMetric(null)
     setCosts(null)
@@ -165,50 +168,74 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
             ) : (
               <p className="notice">{metric.name} não teve nenhuma medição nas últimas 24 horas.</p>
             ))}
+          <input
+            className="tool-filter"
+            aria-label="Filtrar recursos AWS"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar por produto, nome, identificador ou estado"
+          />
           <section className="grid" aria-label="Recursos">
-            {overview.services.map((service) => (
-              <article key={service.id} className="card">
-                <h2>{SERVICE_LABEL[service.id]}</h2>
-                <p>{guide[service.id][0]}</p>
-                {service.problem && <p>{service.problem}</p>}
-                {!service.problem && service.resources.length === 0 && <p>Nenhum nesta região.</p>}
-                <ul className="resources">
-                  {service.resources.map((resource) => (
-                    <li key={resource.id}>
-                      <div className="grow">
-                        <strong>{resource.name}</strong>
-                        <span className="path">
-                          {[resource.state, resource.detail].filter(Boolean).join(' · ')}
-                        </span>
-                      </div>
-                      {service.id !== 's3' && (
-                        <button
-                          className="text-button"
-                          disabled={action.busy}
-                          aria-label={`Ver métrica de ${resource.name}`}
-                          onClick={() =>
-                            showMetric(
-                              {
-                                service: service.id as AwsMetricTarget['service'],
-                                id: resource.id
-                              },
-                              resource.name
-                            )
-                          }
-                        >
-                          Métrica
-                        </button>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))}
+            {overview.services
+              .map((service) => ({
+                ...service,
+                resources: service.resources.filter((resource) =>
+                  matches(
+                    q,
+                    SERVICE_LABEL[service.id],
+                    resource.name,
+                    resource.id,
+                    resource.state,
+                    resource.detail
+                  )
+                )
+              }))
+              .map((service) => (
+                <article key={service.id} className="card">
+                  <h2>{SERVICE_LABEL[service.id]}</h2>
+                  <p>{guide[service.id][0]}</p>
+                  {service.problem && <p>{service.problem}</p>}
+                  {!service.problem && service.resources.length === 0 && (
+                    <p>{q ? 'Nenhum recurso corresponde à busca.' : 'Nenhum recurso listado.'}</p>
+                  )}
+                  <ul className="resources">
+                    {service.resources.map((resource) => (
+                      <li key={resource.id}>
+                        <div className="grow">
+                          <strong>{resource.name}</strong>
+                          <span className="path">
+                            {[resource.state, resource.detail].filter(Boolean).join(' · ')}
+                          </span>
+                        </div>
+                        {service.id !== 's3' && (
+                          <button
+                            className="text-button"
+                            disabled={action.busy}
+                            aria-label={`Ver métrica de ${resource.name}`}
+                            onClick={() =>
+                              showMetric(
+                                {
+                                  service: service.id as AwsMetricTarget['service'],
+                                  id: resource.id
+                                },
+                                resource.name
+                              )
+                            }
+                          >
+                            Métrica
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </article>
+              ))}
             <article className="card">
               <h2>Custo do mês{costs && `: ${money(costs.total)}`}</h2>
               {!costs && (
                 <>
-                  <p>A AWS cobra US$ 0,01 por esta consulta.</p>
+                  <p>A consulta ao AWS Cost Explorer pode gerar cobrança.</p>
                   <button className="button small" disabled={action.busy} onClick={loadCosts}>
                     Consultar custo
                   </button>

@@ -1,3 +1,4 @@
+import { matches } from '../../../lib/search'
 import { LOCAL } from '@shared/workspace'
 import { useCallback, useMemo, useState } from 'react'
 import '@xyflow/react/dist/style.css'
@@ -96,12 +97,26 @@ function DraftLoader({ projectId }: { projectId: string }): React.JSX.Element {
 }
 
 function Templates({ onUse }: UseGraph): React.JSX.Element {
+  const [filter, setFilter] = useState('')
   const [chosen, setChosen] = useState<ArchitectureTemplate>(TEMPLATES[0])
   const flow = useMemo(() => toFlow(chosen.graph), [chosen])
   return (
     <div className="split">
       <ul className="menu" aria-label="Modelos">
-        {TEMPLATES.map((template) => (
+        <li>
+          <input
+            type="search"
+            className="tool-filter"
+            aria-label="Filtrar modelos"
+            placeholder="Buscar modelo"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </li>
+        {!TEMPLATES.some((t) => matches(filter, t.name, t.summary, t.useWhen)) && (
+          <li>Nenhum modelo encontrado.</li>
+        )}
+        {TEMPLATES.filter((t) => matches(filter, t.name, t.summary, t.useWhen)).map((template) => (
           <li key={template.id}>
             <button aria-current={template.id === chosen.id} onClick={() => setChosen(template)}>
               {template.name}

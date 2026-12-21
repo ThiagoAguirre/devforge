@@ -6,13 +6,13 @@ App de desktop para desenvolvedores: projetos, bancos, Docker, arquitetura e amb
 
 ![Área de trabalho com dados de demonstração](docs/inicio.png)
 
-Use **Ctrl+K** (⌘K no macOS) para buscar ferramentas, pastas e conexões. Use as setas e Enter para abrir um resultado. Com **Nova conexão**, escolha [o tipo de serviço](docs/conexoes.png). Os bancos avulsos ficam separados dos vinculados a uma pasta.
+Use **Ctrl+K** (⌘K no macOS) para buscar ferramentas, pastas e conexões. Use as setas e Enter para abrir um resultado. Com **Nova conexão**, escolha [o tipo de serviço](docs/conexoes.png). A coluna **Vínculo** identifica o projeto de cada banco ou mostra **Avulsa**. Use a estrela para fixar projetos e bancos, e **Testar** para verificar a conexão sem abrir o editor. O último projeto tem atalhos para o terminal e o Docker.
 
-- **Bancos de dados** — escolha a conexão antes de carregar o esquema. Busque por tabela, coleção ou coluna. Ctrl+Enter executa a seleção ou a consulta. Abra um projeto para usar o assistente de SQL.
-- **[Redis](docs/redis.png)** — use uma instância standalone. Configure servidor, porta, banco e TLS. Use `*` ou um padrão como `sessao:*`. A varredura SCAN pode retornar páginas vazias antes de terminar. Consulte tipo, TTL e os primeiros 4 KiB de strings. Chaves binárias não são suportadas. Não há comandos de escrita nem persistência da senha.
-- **Docker** — filtre os containers locais por nome, imagem, porta ou estado. Dentro de um projeto o filtro inicial é o Compose da pasta.
-- **Kafka e [AWS](docs/aws.png)** — configurações independentes por projeto e na área avulsa. O guia explica EC2, RDS, Lambda e S3 sem acessar a conta. Para consultar recursos selecione perfil e região. A consulta de custos é opcional.
-- **Arquiteturas** — rascunho avulso com modelos e exportação Mermaid. Para detectar a estrutura do código, abra um projeto.
+- **[Bancos de dados](docs/sql.png)** — escolha a conexão antes de carregar o esquema. Busque por tabela, coleção ou coluna. Ctrl+Enter executa a seleção ou a consulta. Use **＋** para abrir outra consulta. Ordene pelo cabeçalho e filtre os resultados antes de exportar em CSV. A exportação inclui somente as linhas carregadas e visíveis, com limite de 500 por consulta. As abas duram enquanto a conexão permanece aberta. Abra um projeto para usar o assistente de SQL.
+- **[Redis](docs/redis.png)** — use uma instância standalone. Configure servidor, porta, banco e TLS. Use `*` ou um padrão como `sessao:*`. A varredura SCAN pode retornar páginas vazias antes de terminar. Consulte tipo, TTL e os primeiros 4 KiB de strings. Também há prévias de listas, hashes, conjuntos e conjuntos ordenados. Salve perfis por projeto ou na área avulsa. Chaves binárias não são suportadas. Não há comandos de escrita nem persistência da senha.
+- **Docker** — filtre os containers locais por nome, imagem, porta ou estado. Busque nas redes, imagens, volumes e logs. Dentro de um projeto o filtro inicial é o Compose da pasta.
+- **[Kafka](docs/kafka.png) e [AWS](docs/aws.png)** — configurações independentes por projeto e na área avulsa. Filtre tópicos e mensagens ou encontre recursos da AWS por ID, serviço, nome e estado. O guia explica EC2, RDS, Lambda e S3 sem acessar a conta. Para consultar recursos selecione perfil e região. A consulta de custos é opcional.
+- **Arquiteturas** — rascunho avulso com busca de modelos, cópia e download Mermaid (.mmd). Para detectar a estrutura do código, abra um projeto.
 
 As capturas usam dados fictícios. Cada instalação mantém as conexões avulsas em um registro reservado no SQLite, sem acesso a pasta ou terminal.
 
@@ -32,6 +32,7 @@ O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os cont
 | Comando               | O que faz                             |
 | --------------------- | ------------------------------------- |
 | `npm run dev`         | Abre o app em modo de desenvolvimento |
+| `npm test`            | Testa SQLite, projetos, busca e Redis sem serviços externos |
 | `npm run typecheck`   | Confere os tipos                      |
 | `npm run lint`        | Roda o linter                         |
 | `npm run build:win`   | Gera o instalador do Windows          |

@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import type { RedisEndpoint, KeyPage, KeyInfo } from '@shared/redis'
-import { useAction } from '../../lib/remote'
+import { useCallback, useState } from 'react'
+import type { RedisEndpoint, RedisProfile, KeyPage, KeyInfo } from '@shared/redis'
+import { useAction, useRemote } from '../../lib/remote'
 import { ErrorBox } from '../../components/ui'
 
-export function RedisModule(): React.JSX.Element {
+export function RedisModule({ projectId }: { projectId: string }): React.JSX.Element {
   const [endpoint, setEndpoint] = useState<RedisEndpoint>({
     host: '127.0.0.1',
     port: 6379,
@@ -12,11 +12,19 @@ export function RedisModule(): React.JSX.Element {
     user: '',
     password: ''
   })
+  const saved = useRemote(useCallback(() => window.devforge.redis.profiles(projectId), [projectId]))
+  const [name, setName] = useState('')
+  const [history, setHistory] = useState<string[]>([])
+  const [currentCursor, setCurrentCursor] = useState('0')
+  const [notice, setNotice] = useState('')
   const [pattern, setPattern] = useState('*')
   const [page, setPage] = useState<KeyPage | null>(null)
   const [item, setItem] = useState<{ key: string; info: KeyInfo } | null>(null)
   const action = useAction()
   const reset = (): void => {
+    setNotice('')
+    setHistory([])
+    setCurrentCursor('0')
     setPage(null)
     setItem(null)
     action.clear()
@@ -25,10 +33,50 @@ export function RedisModule(): React.JSX.Element {
     reset()
     setEndpoint({ ...endpoint, ...part })
   }
-  const scan = async (cursor: string): Promise<void> => {
+  const store = async (remove = false): Promise<void> => {
+    const title = name.trim()
+    if (!title || !saved.data) return
+    const exists = saved.data.some((item) => item.name === title)
+    if (
+      exists &&
+      !window.confirm((remove ? 'Excluir o perfil ' : 'Atualizar o perfil ') + title + '?')
+    )
+      return
+    const list = saved.data.filter((item) => item.name !== title)
+    if (!remove) {
+      const { host, port, user, db, tls } = endpoint
+      list.push({ name: title, host, port, user, db, tls })
+    }
+    const result = await action.run(window.devforge.redis.saveProfiles(projectId, list))
+    if (result) {
+      await saved.reload()
+      setNotice(remove ? 'Perfil removido.' : 'Perfil salvo sem senha.')
+      if (remove) setName('')
+    }
+  }
+  const choose = (profile?: RedisProfile): void => {
+    if (!profile) return
+    const { name, ...fields } = profile
+    change({ ...fields, password: '' })
+    setName(name)
+  }
+  const scan = async (
+    cursor: string,
+    direction: 'next' | 'back' | 'reset' = 'reset'
+  ): Promise<void> => {
     setItem(null)
     const result = await action.run(window.devforge.redis.scan(endpoint, pattern, cursor))
-    if (result) setPage(result.value)
+    if (result) {
+      setPage(result.value)
+      setHistory((old) =>
+        direction === 'next'
+          ? [...old, currentCursor]
+          : direction === 'back'
+            ? old.slice(0, -1)
+            : []
+      )
+      setCurrentCursor(cursor)
+    }
   }
   const inspect = async (key: string): Promise<void> => {
     setItem(null)
@@ -38,9 +86,51 @@ export function RedisModule(): React.JSX.Element {
   return (
     <>
       <p className="hint">
-        Explore chaves por padrão, confira o tempo de expiração e visualize strings. Somente
-        leitura. A senha fica nesta tela até desconectar ou sair.
+        Explore strings, listas, hashes, conjuntos e conjuntos ordenados. Somente leitura. A senha
+        não é salva.
       </p>
+      <div className="toolbar">
+        <select
+          disabled={action.busy}
+          aria-label="Perfis Redis"
+          value=""
+          onChange={(e) => choose(saved.data?.find((p) => p.name === e.target.value))}
+        >
+          <option value="">Carregar perfil…</option>
+          {saved.data?.map((p) => (
+            <option key={p.name} value={p.name}>
+              {p.name} · {p.host}:{p.port}/{p.db}
+            </option>
+          ))}
+        </select>
+        <input
+          aria-label="Nome do perfil Redis"
+          placeholder="Nome do perfil"
+          maxLength={64}
+          value={name}
+          disabled={action.busy}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNotice('')
+          }}
+        />
+        <button
+          className="button small"
+          disabled={!saved.data || !name.trim() || action.busy || saved.loading}
+          onClick={() => store()}
+        >
+          Salvar perfil
+        </button>
+        {saved.data?.some((p) => p.name === name.trim()) && (
+          <button className="text-button" disabled={action.busy} onClick={() => store(true)}>
+            Remover perfil
+          </button>
+        )}
+        <span role="status" className="hint">
+          {notice}
+        </span>
+      </div>
+      <ErrorBox>{saved.error}</ErrorBox>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -139,11 +229,20 @@ export function RedisModule(): React.JSX.Element {
               <strong>
                 {page.keys.length} {page.keys.length === 1 ? 'chave' : 'chaves'} nesta página
               </strong>
+              {history.length > 0 && (
+                <button
+                  className="button small"
+                  disabled={action.busy}
+                  onClick={() => scan(history[history.length - 1], 'back')}
+                >
+                  Anterior
+                </button>
+              )}
               {page.cursor !== '0' && (
                 <button
                   className="button small"
                   disabled={action.busy}
-                  onClick={() => scan(page.cursor)}
+                  onClick={() => scan(page.cursor, 'next')}
                 >
                   Próxima página
                 </button>
@@ -183,8 +282,17 @@ export function RedisModule(): React.JSX.Element {
                 </p>
                 {item.info.preview !== null && (
                   <>
-                    <pre>{item.info.preview || '(string vazia)'}</pre>
-                    {item.info.truncated && <p>Primeiros 4 KiB.</p>}
+                    <pre>
+                      {item.info.preview ||
+                        (item.info.type === 'string' ? '(string vazia)' : '(sem itens na amostra)')}
+                    </pre>
+                    {item.info.truncated && (
+                      <p>
+                        {item.info.type === 'string'
+                          ? 'Primeiros 4 KiB.'
+                          : 'Amostra parcial de até 30 itens.'}
+                      </p>
+                    )}
                   </>
                 )}
               </>

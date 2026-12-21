@@ -14,6 +14,9 @@ export const redisEndpoint = z.object({
   password: z.string().max(4096),
   db: z.number().int().min(0).max(65535)
 })
+export const redisProfiles = z
+  .array(redisEndpoint.omit({ password: true }).extend({ name: z.string().trim().min(1).max(64) }))
+  .max(100)
 export const redisScan = z.tuple([
   redisEndpoint,
   z.string().max(256),

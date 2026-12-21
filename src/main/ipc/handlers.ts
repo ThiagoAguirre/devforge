@@ -98,6 +98,7 @@ export function createHandlers(services: Services): Handlers {
       }
     },
     database: {
+      all: () => databases.all(),
       list: (id) => databases.list(scope(id)),
       suggest: async (id) => {
         if (id === LOCAL) return null
@@ -125,6 +126,12 @@ export function createHandlers(services: Services): Handlers {
       }
     },
     redis: {
+      profiles: (id) =>
+        schemas.redisProfiles.parse(settings.get(scope(id), 'redis.profiles') ?? []),
+      saveProfiles: (id, profiles) => {
+        settings.set(scope(id), 'redis.profiles', schemas.redisProfiles.parse(profiles))
+        return null
+      },
       scan: (...args) => redis.scan(...schemas.redisScan.parse(args)),
       inspect: (...args) => redis.inspect(...schemas.redisInspect.parse(args))
     },

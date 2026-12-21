@@ -127,5 +127,33 @@ export async function inspect(endpoint: RedisEndpoint, key: string): Promise<Key
     truncated = Buffer.byteLength(value) > 4096
     preview = Buffer.from(value).subarray(0, 4096).toString()
   }
+  if (Number(ttl) !== -2 && ['list', 'hash', 'set', 'zset'].includes(type)) {
+    const command =
+      type === 'list'
+        ? ['LRANGE', key, '0', '30']
+        : type === 'hash'
+          ? ['HSCAN', key, '0', 'COUNT', '30']
+          : type === 'set'
+            ? ['SSCAN', key, '0', 'COUNT', '30']
+            : ['ZRANGE', key, '0', '30', 'WITHSCORES']
+    const [page] = await request(endpoint, [command])
+    if (!Array.isArray(page)) throw invalid()
+    const paged = type === 'hash' || type === 'set'
+    const parts = paged ? page[1] : page
+    if (!Array.isArray(parts) || parts.some((value) => typeof value !== 'string')) throw invalid()
+    const paired = type === 'hash' || type === 'zset'
+    if (paired && parts.length % 2 !== 0) throw invalid()
+    const step = paired ? 2 : 1
+    const lines: string[] = []
+    for (let i = 0; i < Math.min(parts.length, 30 * step); i += step) {
+      lines.push(
+        paired
+          ? JSON.stringify(parts[i]) + ' → ' + JSON.stringify(parts[i + 1])
+          : JSON.stringify(parts[i])
+      )
+    }
+    truncated = parts.length > 30 * step || (paged && page[0] !== '0')
+    preview = lines.join('\n')
+  }
   return { type, ttl: Number(ttl), preview, truncated }
 }
