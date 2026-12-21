@@ -1,0 +1,94 @@
+import { join } from 'node:path'
+import { app, BrowserWindow, shell } from 'electron'
+import { electronApp, is, optimizer } from '@electron-toolkit/utils'
+import icon from '../../resources/icon.png?asset'
+import { TERMINAL_CHANNELS } from '../shared/api'
+import { openAppDatabase } from './core/database'
+import { Requests } from './core/requests'
+import { registerIpc } from './ipc/register'
+import { DatabaseService } from './modules/database/application/database-service'
+import { ConnectionStore } from './modules/database/infra/connection-store'
+import { ProjectService } from './modules/projects/application/project-service'
+import { SqliteProjectRepository } from './modules/projects/infra/sqlite-project-repository'
+import { ProjectSettings } from './modules/settings/infra/project-settings'
+import { TerminalManager } from './modules/terminal/infra/terminal-manager'
+
+function createWindow(): void {
+  const window = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 900,
+    minHeight: 620,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: '#0A0A0B',
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true
+    }
+  })
+
+  window.on('ready-to-show', () => window.show())
+
+  // Links abrem no navegador; a janela do app nunca navega para outro endereço
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  window.webContents.on('will-navigate', (event) => {
+    if (event.url !== window.webContents.getURL()) event.preventDefault()
+  })
+
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    void window.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    void window.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+}
+
+// Uma instância só: duas brigariam pelo mesmo banco local
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    const [window] = BrowserWindow.getAllWindows()
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+
+  void app.whenReady().then(() => {
+    electronApp.setAppUserModelId('com.devforge.app')
+    app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+
+    const db = openAppDatabase(join(app.getPath('userData'), 'devforge.db'))
+    const projects = new ProjectService(new SqliteProjectRepository(db))
+    const terminals = new TerminalManager((event) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        window.webContents.send(TERMINAL_CHANNELS.data, event)
+      }
+    })
+    const requests = new Requests()
+    registerIpc({
+      projects,
+      terminals,
+      requests,
+      settings: new ProjectSettings(db),
+      databases: new DatabaseService(new ConnectionStore(db))
+    })
+    app.on('will-quit', () => {
+      requests.cancelAll()
+      terminals.closeAll()
+      db.close()
+    })
+
+    createWindow()
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    })
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+}
