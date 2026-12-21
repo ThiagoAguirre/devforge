@@ -9,20 +9,21 @@ import { ConnectionForm } from './ConnectionForm'
 import { ResultTable } from './ResultTable'
 
 interface DatabaseModuleProps {
+  initialId?: string
   projectId: string
   agent: AgentId
 }
 
-export function DatabaseModule({ projectId, agent }: DatabaseModuleProps): React.JSX.Element {
+export function DatabaseModule({ projectId, agent, initialId }: DatabaseModuleProps): React.JSX.Element {
   const api = window.devforge.database
   const connections = useRemote(useCallback(() => api.list(projectId), [api, projectId]))
   const suggestion = useRemote(useCallback(() => api.suggest(projectId), [api, projectId]))
-  const [chosenId, setChosenId] = useState<string | null>(null)
+  const [chosenId, setChosenId] = useState<string | null>(initialId ?? null)
   const [editing, setEditing] = useState<Connection | 'new' | null>(null)
   const [revision, setRevision] = useState(0)
 
   const list = connections.data ?? []
-  const current = list.find((item) => item.id === chosenId) ?? list[0] ?? null
+  const current = chosenId ? list.find((item) => item.id === chosenId) : list[0]
 
   const saved = async (connection: Connection): Promise<void> => {
     await connections.reload()
@@ -34,10 +35,11 @@ export function DatabaseModule({ projectId, agent }: DatabaseModuleProps): React
   return (
     <>
       <div className="toolbar">
-        {current && (
+        {list.length > 0 && (
           <label className="inline-field">
             Conexão
-            <select value={current.id} onChange={(event) => setChosenId(event.target.value)}>
+            <select value={current?.id ?? ''} onChange={(event) => setChosenId(event.target.value)}>
+              {!current && <option value="" disabled>Selecione uma conexão</option>}
               {list.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -59,7 +61,10 @@ export function DatabaseModule({ projectId, agent }: DatabaseModuleProps): React
         )}
       </div>
       <ErrorBox>{connections.error}</ErrorBox>
-      {connections.data && !current && (
+      {connections.data && list.length > 0 && !current && (
+        <p role="alert">A conexão escolhida não está disponível. Selecione outra acima.</p>
+      )}
+      {connections.data && list.length === 0 && (
         <div className="empty">
           <h2>Nenhuma conexão ainda</h2>
           <p>
@@ -92,6 +97,7 @@ export function DatabaseModule({ projectId, agent }: DatabaseModuleProps): React
           suggestion={list.length === 0 ? suggestion.data : null}
           onSaved={saved}
           onRemoved={() => {
+            setChosenId(null)
             setEditing(null)
             void connections.reload()
           }}
@@ -111,6 +117,15 @@ interface WorkbenchProps {
 function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.Element {
   const { id, kind, readOnly } = connection
   const schema = useRemote(useCallback(() => window.devforge.database.schema(id), [id]))
+  const [filter, setFilter] = useState('')
+  const visibleTables = useMemo(() => {
+    const term = filter.trim().toLowerCase()
+    if (!term) return schema.data
+    return schema.data?.filter((table) =>
+      `${table.schema}.${table.name}`.toLowerCase().includes(term) ||
+      table.columns.some((column) => column.name.toLowerCase().includes(term))
+    )
+  }, [schema.data, filter])
   const [text, setText] = useState('')
   const [request, setRequest] = useState('')
   const [result, setResult] = useState<QueryResult | null>(null)
@@ -183,11 +198,22 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
             Atualizar
           </button>
         </div>
+        <input
+          type="search"
+          className="schema-search"
+          aria-label="Filtrar tabelas, coleções ou colunas"
+          placeholder={kind === 'mongo' ? 'Buscar coleção' : 'Buscar tabela ou coluna'}
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        />
         <div className="tables-list">
           {schema.error && <p className="hint pad">{schema.error}</p>}
           {schema.loading && !schema.data && <p className="hint pad">Carregando…</p>}
           {schema.data?.length === 0 && <p className="hint pad">Este banco está vazio.</p>}
-          {schema.data?.map((table) => (
+          {Boolean(schema.data?.length) && visibleTables?.length === 0 && (
+            <p className="hint pad" role="status">Nenhum resultado.</p>
+          )}
+          {visibleTables?.map((table) => (
             <details key={`${table.schema}.${table.name}`}>
               <summary>
                 <span title={`${table.schema}.${table.name}`}>{table.name}</span>

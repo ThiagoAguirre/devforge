@@ -31,17 +31,22 @@ const MODULES = [
 
 type ModuleId = (typeof MODULES)[number]['id']
 
+export type Destination =
+  | { module: 'database'; connectionId?: string }
+  | { module: Exclude<ModuleId, 'database'> }
+
 interface ProjectScreenProps {
+  destination?: Destination
   projectId: string
   /** Projeto recém-criado: começa no terminal, com o agente construindo */
   build: boolean
   onBack: () => void
 }
 
-export function ProjectScreen({ projectId, build, onBack }: ProjectScreenProps): React.JSX.Element {
-  const [active, setActive] = useState<ModuleId>(build ? 'terminal' : 'overview')
+export function ProjectScreen({ projectId, build, onBack, destination }: ProjectScreenProps): React.JSX.Element {
+  const [active, setActive] = useState<ModuleId>(build ? 'terminal' : (destination?.module ?? 'overview'))
   // Depois de aberto, o banco continua montado para não perder a consulta ao trocar de tela
-  const [databaseOpened, setDatabaseOpened] = useState(false)
+  const [databaseOpened, setDatabaseOpened] = useState(destination?.module === 'database')
   const [tab, setTab] = useState<TerminalTab | null>(null)
   const [composeRun, setComposeRun] = useState(0)
   const load = useCallback(() => window.devforge.projects.overview(projectId), [projectId])
@@ -93,7 +98,11 @@ export function ProjectScreen({ projectId, build, onBack }: ProjectScreenProps):
             </div>
             {databaseOpened && (
               <div className="module" hidden={active !== 'database'}>
-                <DatabaseModule projectId={projectId} agent={agent} />
+                <DatabaseModule
+                  projectId={projectId}
+                  agent={agent}
+                  initialId={destination?.module === 'database' ? destination.connectionId : undefined}
+                />
               </div>
             )}
             {active === 'terminal' && (
