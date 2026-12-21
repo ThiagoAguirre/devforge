@@ -18,6 +18,24 @@ const SERVICE_LABEL: Record<AwsServiceId, string> = {
   s3: 'Arquivos (S3)'
 }
 
+const guide: Record<AwsServiceId, [string, string]> = {
+  ec2: [
+    'Máquinas virtuais na nuvem. Você escolhe a capacidade e administra o sistema operacional.',
+    'Exemplo: hospedar uma API em um servidor Linux. Confira o tipo da instância e o uso de CPU.'
+  ],
+  rds: [
+    'Bancos relacionais gerenciados, como PostgreSQL e MySQL.',
+    'Exemplo: guardar pedidos de uma loja. Confira o mecanismo do banco, a classe e o estado da instância.'
+  ],
+  lambda: [
+    'Funções que executam código em resposta a eventos, sem administrar servidores.',
+    'Exemplo: gerar uma miniatura quando uma imagem chega ao S3. Verifique as invocações da função.'
+  ],
+  s3: [
+    'Armazenamento de objetos em recipientes chamados buckets.',
+    'Exemplo: guardar fotos dos produtos. Confira o nome do bucket e a data de criação.'
+  ]
+}
 const REGIONS = [
   'sa-east-1',
   'us-east-1',
@@ -74,6 +92,22 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
 
   return (
     <>
+      <details className="aws-guide" open={!overview}>
+        <summary>Como funcionam os serviços da AWS?</summary>
+        <p className="hint">
+          A AWS fornece infraestrutura sob demanda. Escolha um perfil local para identificar a conta
+          e uma região para localizar os recursos regionais. Este guia funciona offline.
+        </p>
+        <div className="grid">
+          {(Object.keys(guide) as AwsServiceId[]).map((id) => (
+            <article className="card" key={id}>
+              <h2>{SERVICE_LABEL[id]}</h2>
+              <p>{guide[id][0]}</p>
+              <p>{guide[id][1]}</p>
+            </article>
+          ))}
+        </div>
+      </details>
       <form
         className="toolbar"
         onSubmit={(event) => {
@@ -84,6 +118,7 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
         <label className="inline-field">
           Perfil
           <select
+            disabled={action.busy}
             value={settings?.profile ?? ''}
             onChange={(event) => change({ profile: event.target.value })}
           >
@@ -96,6 +131,7 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
         <label className="inline-field">
           Região
           <select
+            disabled={action.busy}
             value={settings?.region ?? ''}
             onChange={(event) => change({ region: event.target.value })}
           >
@@ -108,7 +144,7 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
           {action.busy ? 'Aguarde…' : overview ? 'Atualizar' : 'Conectar'}
         </button>
       </form>
-      <ErrorBox>{action.error ?? saved.error}</ErrorBox>
+      <ErrorBox>{action.error ?? saved.error ?? profiles.error}</ErrorBox>
       {!overview && !action.error && (
         <Empty title="Veja o que está rodando na sua conta">
           Uso as credenciais que já estão neste computador (AWS CLI ou SSO). O app só lê e não
@@ -133,6 +169,7 @@ export function AwsModule({ projectId }: { projectId: string }): React.JSX.Eleme
             {overview.services.map((service) => (
               <article key={service.id} className="card">
                 <h2>{SERVICE_LABEL[service.id]}</h2>
+                <p>{guide[service.id][0]}</p>
                 {service.problem && <p>{service.problem}</p>}
                 {!service.problem && service.resources.length === 0 && <p>Nenhum nesta região.</p>}
                 <ul className="resources">

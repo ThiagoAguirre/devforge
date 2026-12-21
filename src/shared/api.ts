@@ -1,3 +1,4 @@
+import type { RedisEndpoint, KeyPage, KeyInfo } from './redis'
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
 import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
@@ -56,6 +57,10 @@ export interface Api {
     test(input: ConnectionInput): string
     schema(connectionId: string): SchemaTable[]
     run(connectionId: string, text: string, requestId: string): QueryResult
+  }
+  redis: {
+    scan(endpoint: RedisEndpoint, pattern: string, cursor: string): KeyPage
+    inspect(endpoint: RedisEndpoint, key: string): KeyInfo
   }
   docker: {
     containers(projectId: string): Container[]
@@ -117,6 +122,7 @@ export const METHODS = {
   ],
   terminal: ['open'],
   database: ['list', 'suggest', 'save', 'remove', 'test', 'schema', 'run'],
+  redis: ['scan', 'inspect'],
   docker: ['containers', 'logs', 'act', 'inventory', 'networks'],
   architecture: ['detected', 'draft', 'saveDraft'],
   checklists: ['done', 'save'],

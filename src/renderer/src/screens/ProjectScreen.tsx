@@ -12,6 +12,7 @@ import { DatabaseModule } from './project/database/DatabaseModule'
 import { DockerModule } from './project/DockerModule'
 import { KafkaModule } from './project/kafka/KafkaModule'
 import { NetworksModule } from './project/NetworksModule'
+import { RedisModule } from './project/RedisModule'
 import { Overview } from './project/Overview'
 import { TerminalPanel, type TerminalTab } from './project/TerminalPanel'
 
@@ -21,6 +22,7 @@ const MODULES = [
   { id: 'overview', label: 'Visão geral', icon: 'overview' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal' },
   { id: 'database', label: 'Banco de dados', icon: 'database' },
+  { id: 'redis', label: 'Redis', icon: 'redis' },
   { id: 'docker', label: 'Docker', icon: 'docker' },
   { id: 'networks', label: 'Redes', icon: 'network' },
   { id: 'architecture', label: 'Arquitetura', icon: 'architecture' },
@@ -32,8 +34,7 @@ const MODULES = [
 type ModuleId = (typeof MODULES)[number]['id']
 
 export type Destination =
-  | { module: 'database'; connectionId?: string }
-  | { module: Exclude<ModuleId, 'database'> }
+  { module: 'database'; connectionId?: string } | { module: Exclude<ModuleId, 'database'> }
 
 interface ProjectScreenProps {
   destination?: Destination
@@ -43,8 +44,15 @@ interface ProjectScreenProps {
   onBack: () => void
 }
 
-export function ProjectScreen({ projectId, build, onBack, destination }: ProjectScreenProps): React.JSX.Element {
-  const [active, setActive] = useState<ModuleId>(build ? 'terminal' : (destination?.module ?? 'overview'))
+export function ProjectScreen({
+  projectId,
+  build,
+  onBack,
+  destination
+}: ProjectScreenProps): React.JSX.Element {
+  const [active, setActive] = useState<ModuleId>(
+    build ? 'terminal' : (destination?.module ?? 'overview')
+  )
   // Depois de aberto, o banco continua montado para não perder a consulta ao trocar de tela
   const [databaseOpened, setDatabaseOpened] = useState(destination?.module === 'database')
   const [tab, setTab] = useState<TerminalTab | null>(null)
@@ -101,7 +109,9 @@ export function ProjectScreen({ projectId, build, onBack, destination }: Project
                 <DatabaseModule
                   projectId={projectId}
                   agent={agent}
-                  initialId={destination?.module === 'database' ? destination.connectionId : undefined}
+                  initialId={
+                    destination?.module === 'database' ? destination.connectionId : undefined
+                  }
                 />
               </div>
             )}
@@ -116,6 +126,7 @@ export function ProjectScreen({ projectId, build, onBack, destination }: Project
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
+                {active === 'redis' && <RedisModule />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
                 {active === 'networks' && <NetworksModule projectId={projectId} />}
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}

@@ -1,4 +1,13 @@
-import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
+import { LOCAL } from '@shared/workspace'
+import {
+  type Ref,
+  useImperativeHandle,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent
+} from 'react'
 import type { Connection, QueryResult, SchemaTable } from '@shared/database'
 import type { AgentId, Result } from '@shared/types'
 import { CodeEditor } from '../../../components/CodeEditor'
@@ -9,21 +18,46 @@ import { ConnectionForm } from './ConnectionForm'
 import { ResultTable } from './ResultTable'
 
 interface DatabaseModuleProps {
+  control?: Ref<{ open: (target: string) => void }>
   initialId?: string
+  create?: boolean
   projectId: string
   agent: AgentId
 }
 
-export function DatabaseModule({ projectId, agent, initialId }: DatabaseModuleProps): React.JSX.Element {
+export function DatabaseModule({
+  projectId,
+  agent,
+  initialId,
+  create,
+  control
+}: DatabaseModuleProps): React.JSX.Element {
   const api = window.devforge.database
   const connections = useRemote(useCallback(() => api.list(projectId), [api, projectId]))
   const suggestion = useRemote(useCallback(() => api.suggest(projectId), [api, projectId]))
   const [chosenId, setChosenId] = useState<string | null>(initialId ?? null)
-  const [editing, setEditing] = useState<Connection | 'new' | null>(null)
+  const [editing, setEditing] = useState<Connection | 'new' | null>(create ? 'new' : null)
   const [revision, setRevision] = useState(0)
 
+  useImperativeHandle(
+    control,
+    () => ({
+      open(target: string): void {
+        if (target === 'new') setEditing('new')
+        else {
+          setEditing(null)
+          setChosenId(target)
+        }
+      }
+    }),
+    []
+  )
   const list = connections.data ?? []
-  const current = chosenId ? list.find((item) => item.id === chosenId) : list[0]
+  const current = chosenId
+    ? list.find((item) => item.id === chosenId)
+    : projectId === LOCAL
+      ? undefined
+      : list[0]
 
   const saved = async (connection: Connection): Promise<void> => {
     await connections.reload()
@@ -39,7 +73,11 @@ export function DatabaseModule({ projectId, agent, initialId }: DatabaseModulePr
           <label className="inline-field">
             Conexão
             <select value={current?.id ?? ''} onChange={(event) => setChosenId(event.target.value)}>
-              {!current && <option value="" disabled>Selecione uma conexão</option>}
+              {!current && (
+                <option value="" disabled>
+                  Selecione uma conexão
+                </option>
+              )}
               {list.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}
@@ -55,6 +93,11 @@ export function DatabaseModule({ projectId, agent, initialId }: DatabaseModulePr
           </button>
         )}
         {current && (
+          <span className="path">
+            {current.host}:{current.port}/{current.database}
+          </span>
+        )}
+        {list.length > 0 && (
           <button className="button small" onClick={() => setEditing('new')}>
             Nova conexão
           </button>
@@ -62,7 +105,11 @@ export function DatabaseModule({ projectId, agent, initialId }: DatabaseModulePr
       </div>
       <ErrorBox>{connections.error}</ErrorBox>
       {connections.data && list.length > 0 && !current && (
-        <p role="alert">A conexão escolhida não está disponível. Selecione outra acima.</p>
+        <p className="hint">
+          {chosenId
+            ? 'A conexão escolhida não está disponível. Selecione outra acima.'
+            : 'Escolha uma conexão acima para carregar as tabelas.'}
+        </p>
       )}
       {connections.data && list.length === 0 && (
         <div className="empty">
@@ -121,9 +168,10 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
   const visibleTables = useMemo(() => {
     const term = filter.trim().toLowerCase()
     if (!term) return schema.data
-    return schema.data?.filter((table) =>
-      `${table.schema}.${table.name}`.toLowerCase().includes(term) ||
-      table.columns.some((column) => column.name.toLowerCase().includes(term))
+    return schema.data?.filter(
+      (table) =>
+        `${table.schema}.${table.name}`.toLowerCase().includes(term) ||
+        table.columns.some((column) => column.name.toLowerCase().includes(term))
     )
   }, [schema.data, filter])
   const [text, setText] = useState('')
@@ -211,7 +259,9 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
           {schema.loading && !schema.data && <p className="hint pad">Carregando…</p>}
           {schema.data?.length === 0 && <p className="hint pad">Este banco está vazio.</p>}
           {Boolean(schema.data?.length) && visibleTables?.length === 0 && (
-            <p className="hint pad" role="status">Nenhum resultado.</p>
+            <p className="hint pad" role="status">
+              Nenhum resultado.
+            </p>
           )}
           {visibleTables?.map((table) => (
             <details key={`${table.schema}.${table.name}`}>
@@ -238,17 +288,19 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
         </div>
       </aside>
       <div className="query">
-        <form className="ask" onSubmit={generate}>
-          <input
-            aria-label="Descreva a consulta que você quer"
-            placeholder="Descreva a consulta e a IA escreve, sem rodar"
-            value={request}
-            onChange={(event) => setRequest(event.target.value)}
-          />
-          <button className="button small" disabled={action.busy || !request.trim()}>
-            Escrever
-          </button>
-        </form>
+        {projectId !== LOCAL && (
+          <form className="ask" onSubmit={generate}>
+            <input
+              aria-label="Descreva a consulta que você quer"
+              placeholder="Descreva a consulta e a IA escreve, sem rodar"
+              value={request}
+              onChange={(event) => setRequest(event.target.value)}
+            />
+            <button className="button small" disabled={action.busy || !request.trim()}>
+              Escrever
+            </button>
+          </form>
+        )}
         <div className="panel editor-panel">
           <CodeEditor
             kind={kind}

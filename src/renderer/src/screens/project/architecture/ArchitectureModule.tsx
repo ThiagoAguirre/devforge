@@ -1,3 +1,4 @@
+import { LOCAL } from '@shared/workspace'
 import { useCallback, useMemo, useState } from 'react'
 import '@xyflow/react/dist/style.css'
 import type { ArchitectureGraph } from '@shared/architecture'
@@ -11,7 +12,7 @@ import { Draft } from './Draft'
 type Tab = 'detected' | 'draft' | 'templates'
 
 export function ArchitectureModule({ projectId }: { projectId: string }): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>('detected')
+  const [tab, setTab] = useState<Tab>(projectId === LOCAL ? 'draft' : 'detected')
   const action = useAction()
 
   const useAsDraft = async (graph: ArchitectureGraph): Promise<void> => {
@@ -34,7 +35,7 @@ export function ArchitectureModule({ projectId }: { projectId: string }): React.
         active={tab}
         onSelect={setTab}
         tabs={[
-          { id: 'detected', label: 'Como está' },
+          ...(projectId === LOCAL ? [] : [{ id: 'detected' as const, label: 'Como está' }]),
           { id: 'draft', label: 'Rascunho' },
           { id: 'templates', label: 'Modelos prontos' }
         ]}

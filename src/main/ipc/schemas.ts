@@ -1,6 +1,26 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 
+export const redisEndpoint = z.object({
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[a-zA-Z0-9.:-]+$/),
+  port: z.number().int().min(1).max(65535),
+  tls: z.boolean(),
+  user: z.string().max(256),
+  password: z.string().max(4096),
+  db: z.number().int().min(0).max(65535)
+})
+export const redisScan = z.tuple([
+  redisEndpoint,
+  z.string().max(256),
+  z.string().regex(/^\d{1,20}$/)
+])
+export const redisInspect = z.tuple([redisEndpoint, z.string().max(4096)])
+
 export const projectId = z.uuid()
 
 export const agentId = z.enum(['claude', 'codex'])

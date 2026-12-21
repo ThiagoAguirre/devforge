@@ -1,3 +1,4 @@
+import { LOCAL } from '@shared/workspace'
 import { useCallback, useState, type FormEvent } from 'react'
 import type { KafkaMessage, KafkaOverview } from '@shared/kafka'
 import { Empty, ErrorBox, Tabs } from '../../../components/ui'
@@ -64,13 +65,17 @@ function Cluster({ projectId }: { projectId: string }): React.JSX.Element {
           <input
             value={address}
             spellCheck={false}
-            onChange={(event) => setTyped(event.target.value)}
+            disabled={action.busy}
+            onChange={(event) => {
+              setTyped(event.target.value)
+              setOverview(null)
+            }}
           />
         </label>
         <button className="button small accent" disabled={action.busy || !address}>
           {action.busy ? 'Aguarde…' : overview ? 'Atualizar' : 'Conectar'}
         </button>
-        {!overview && (
+        {projectId !== LOCAL && !overview && (
           <button type="button" className="button small" onClick={addToCompose}>
             Adicionar Kafka ao projeto
           </button>

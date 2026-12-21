@@ -1,3 +1,4 @@
+import { LOCAL } from '../../shared/workspace'
 import { DatabaseSync } from 'node:sqlite'
 
 // Cada item é uma versão do esquema. Para mudar o banco, acrescente um item no fim;
@@ -23,7 +24,9 @@ const MIGRATIONS = [
      key TEXT NOT NULL,
      value TEXT NOT NULL,
      PRIMARY KEY (project_id, key)
-   )`
+   )`,
+  `INSERT INTO projects (id,name,path,description,created_at,last_opened_at)
+   VALUES ('${LOCAL}','Local','devforge:local','','','')`
 ]
 
 export function openAppDatabase(file: string): DatabaseSync {

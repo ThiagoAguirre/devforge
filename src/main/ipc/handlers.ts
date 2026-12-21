@@ -1,3 +1,4 @@
+import { LOCAL } from '../../shared/workspace'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
@@ -10,6 +11,7 @@ import { detectAgents } from '../modules/ai/infra/agent-detector'
 import { askAgent } from '../modules/ai/infra/agent-runner'
 import { chatPrompt, onlyCode, queryPrompt } from '../modules/ai/domain/prompt'
 import { detectGraph } from '../modules/architecture/infra/graph-builder'
+import * as redis from '../modules/redis/client'
 import * as aws from '../modules/aws/infra/aws-client'
 import type { DatabaseService } from '../modules/database/application/database-service'
 import { suggestConnection } from '../modules/database/domain/suggest-connection'
@@ -48,7 +50,9 @@ export function createHandlers(services: Services): Handlers {
   const project = (id: unknown): ReturnType<ProjectService['get']> =>
     projects.get(schemas.projectId.parse(id))
 
+  const scope = (id: unknown): string => (id === LOCAL ? LOCAL : project(id).id)
   const savedBrokers = async (id: unknown): Promise<string> => {
+    if (id === LOCAL) return settings.get<string>(LOCAL, 'kafka.brokers') ?? LOCAL_BROKER
     const { id: projectId, path } = project(id)
     return (
       settings.get<string>(projectId, 'kafka.brokers') ?? (await detectBroker(path)) ?? LOCAL_BROKER
@@ -58,7 +62,7 @@ export function createHandlers(services: Services): Handlers {
     (await savedBrokers(id)).split(',').map((item) => item.trim())
 
   const awsSettings = (id: unknown): AwsSettings =>
-    settings.get<AwsSettings>(project(id).id, 'aws') ?? DEFAULT_AWS
+    settings.get<AwsSettings>(scope(id), 'aws') ?? DEFAULT_AWS
 
   return {
     projects: {
@@ -94,8 +98,9 @@ export function createHandlers(services: Services): Handlers {
       }
     },
     database: {
-      list: (id) => databases.list(project(id).id),
+      list: (id) => databases.list(scope(id)),
       suggest: async (id) => {
+        if (id === LOCAL) return null
         const compose = await readComposeFile(project(id).path)
         try {
           return compose && suggestConnection(compose.source)
@@ -105,7 +110,7 @@ export function createHandlers(services: Services): Handlers {
       },
       save: (input) => {
         const connection = schemas.connection.parse(input)
-        projects.get(connection.projectId)
+        scope(connection.projectId)
         return databases.save(connection)
       },
       remove: (id) => {
@@ -119,8 +124,12 @@ export function createHandlers(services: Services): Handlers {
         return requests.run(requestId, (signal) => databases.run(id, text, signal))
       }
     },
+    redis: {
+      scan: (...args) => redis.scan(...schemas.redisScan.parse(args)),
+      inspect: (...args) => redis.inspect(...schemas.redisInspect.parse(args))
+    },
     docker: {
-      containers: (id) => engine.listContainers(project(id).path),
+      containers: (id) => engine.listContainers(id === LOCAL ? undefined : project(id).path),
       logs: (id) => engine.containerLogs(schemas.containerId.parse(id)),
       act: async (id, action) => {
         await engine.actOnContainer(
@@ -130,14 +139,14 @@ export function createHandlers(services: Services): Handlers {
         return null
       },
       inventory: () => engine.readInventory(),
-      networks: (id) => engine.listNetworks(project(id).path)
+      networks: (id) => engine.listNetworks(id === LOCAL ? undefined : project(id).path)
     },
     architecture: {
       detected: (id) => detectGraph(project(id).path),
       draft: (id) =>
-        settings.get<ArchitectureGraph>(project(id).id, 'draft') ?? { nodes: [], edges: [] },
+        settings.get<ArchitectureGraph>(scope(id), 'draft') ?? { nodes: [], edges: [] },
       saveDraft: (id, graph) => {
-        settings.set(project(id).id, 'draft', schemas.graph.parse(graph))
+        settings.set(scope(id), 'draft', schemas.graph.parse(graph))
         return null
       }
     },
@@ -151,8 +160,11 @@ export function createHandlers(services: Services): Handlers {
     kafka: {
       brokers: savedBrokers,
       connect: async (id, address) => {
-        settings.set(project(id).id, 'kafka.brokers', schemas.brokers.parse(address))
-        return kafka.readOverview(await brokerList(id))
+        const owner = scope(id)
+        const brokers = schemas.brokers.parse(address)
+        const result = await kafka.readOverview(brokers.split(',').map((item) => item.trim()))
+        settings.set(owner, 'kafka.brokers', brokers)
+        return result
       },
       createTopic: async (id, topic) => {
         await kafka.createTopic(await brokerList(id), schemas.newTopic.parse(topic))
@@ -169,10 +181,12 @@ export function createHandlers(services: Services): Handlers {
     aws: {
       profiles: () => aws.listProfiles(),
       settings: awsSettings,
-      overview: (id, input) => {
+      overview: async (id, input) => {
         const chosen = schemas.awsSettings.parse(input)
-        settings.set(project(id).id, 'aws', chosen)
-        return aws.readAws(chosen)
+        const owner = scope(id)
+        const overview = await aws.readAws(chosen)
+        settings.set(owner, 'aws', chosen)
+        return overview
       },
       metric: (id, target) => aws.readMetric(awsSettings(id), schemas.awsTarget.parse(target)),
       costs: (id) => aws.readCosts(awsSettings(id))

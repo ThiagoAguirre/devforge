@@ -1,3 +1,4 @@
+import { LOCAL } from '../../../../shared/workspace'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
@@ -10,12 +11,12 @@ export class ProjectService {
   constructor(private readonly repository: ProjectRepository) {}
 
   list(): Project[] {
-    return this.repository.list()
+    return this.repository.list().filter((project) => project.id !== LOCAL)
   }
 
   get(id: string): Project {
     const project = this.repository.findById(id)
-    if (!project) throw new UserError('Esse projeto não está mais na lista.')
+    if (!project || id === LOCAL) throw new UserError('Esse projeto não está mais na lista.')
     return project
   }
 

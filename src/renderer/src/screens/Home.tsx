@@ -12,6 +12,7 @@ interface HomeProps {
 
 const shortcuts = [
   ['terminal', 'terminal', 'Terminal'],
+  ['redis', 'redis', 'Redis'],
   ['docker', 'docker', 'Docker'],
   ['architecture', 'architecture', 'Arquitetura'],
   ['kafka', 'kafka', 'Kafka'],
@@ -19,7 +20,9 @@ const shortcuts = [
 ] as const
 
 function ProjectDetails({
-  project, onOpen, onForget
+  project,
+  onOpen,
+  onForget
 }: Pick<HomeProps, 'onOpen'> & { project: Project; onForget: () => void }): React.JSX.Element {
   const { id, name, path } = project
   const connections = useRemote(useCallback(() => window.devforge.database.list(id), [id]))
@@ -64,7 +67,10 @@ function ProjectDetails({
             <Icon name="database" size={18} />
             <span>
               <strong>{db.name}</strong>
-              <small>{DATABASES.find((item) => item.id === db.kind)?.label} · {db.host}:{db.port}/{db.database}</small>
+              <small>
+                {DATABASES.find((item) => item.id === db.kind)?.label} · {db.host}:{db.port}/
+                {db.database}
+              </small>
             </span>
             {db.readOnly && <small>Somente leitura</small>}
             <Icon name="arrow" size={16} />
@@ -77,14 +83,23 @@ function ProjectDetails({
       <dialog className="forget-dialog" ref={dialog} aria-labelledby="forget-title">
         <h2 id="forget-title">Remover {name} do DevForge?</h2>
         <p className="path">{path}</p>
-        <p>As conexões e configurações salvas para este projeto serão removidas.
-          Os arquivos da pasta serão mantidos.</p>
+        <p>
+          As conexões e configurações salvas para este projeto serão removidas. Os arquivos da pasta
+          serão mantidos.
+        </p>
         <div className="row">
-          <button className="button" onClick={() => dialog.current?.close()}>Cancelar</button>
-          <button className="button primary" onClick={() => {
-            dialog.current?.close()
-            onForget()
-          }}>Remover projeto</button>
+          <button className="button" onClick={() => dialog.current?.close()}>
+            Cancelar
+          </button>
+          <button
+            className="button primary"
+            onClick={() => {
+              dialog.current?.close()
+              onForget()
+            }}
+          >
+            Remover projeto
+          </button>
         </div>
       </dialog>
     </section>
@@ -120,73 +135,95 @@ export function Home({ onNew, onOpen }: HomeProps): React.JSX.Element {
   }
 
   return (
-    <div className="app launch">
-      <main>
-        <div className="launch-body">
-          <div className="launch-brand"><span className="logo" /> DevForge</div>
-          <header className="launch-heading">
-            <h1>Projetos</h1>
-            <div className="row">
-              <button className="button" onClick={onNew} disabled={action.busy}>
-                <Icon name="plus" size={17} /> Novo projeto
-              </button>
-              <button className={data?.length ? 'button' : 'button primary'}
-                onClick={openFolder} disabled={action.busy}>
-                <Icon name="folder" size={18} /> Abrir pasta
-              </button>
-            </div>
-          </header>
-          <ErrorBox>{action.error ?? error}</ErrorBox>
-          {error && <button className="button" onClick={() => void reload()}>Tentar novamente</button>}
-          {loading && <p role="status">Carregando projetos…</p>}
-          {data?.length === 0 && (
-            <section className="launch-empty">
-              <Icon name="folder" size={36} />
-              <h2>Abra seu primeiro projeto</h2>
-              <p>Use “Abrir pasta” para trabalhar com código existente ou “Novo projeto” para começar do zero.</p>
-              <p>O terminal, os bancos e o Docker ficam dentro de cada projeto.</p>
+    <div className="launch">
+      <div className="launch-body">
+        <header className="launch-heading">
+          <h1>Projetos</h1>
+          <div className="row">
+            <button className="button" onClick={onNew} disabled={action.busy}>
+              <Icon name="plus" size={17} /> Novo projeto
+            </button>
+            <button
+              className={data?.length ? 'button' : 'button primary'}
+              onClick={openFolder}
+              disabled={action.busy}
+            >
+              <Icon name="folder" size={18} /> Abrir pasta
+            </button>
+          </div>
+        </header>
+        <ErrorBox>{action.error ?? error}</ErrorBox>
+        {error && (
+          <button className="button" onClick={() => void reload()}>
+            Tentar novamente
+          </button>
+        )}
+        {loading && <p role="status">Carregando projetos…</p>}
+        {data?.length === 0 && (
+          <section className="launch-empty">
+            <Icon name="folder" size={36} />
+            <h2>Abra seu primeiro projeto</h2>
+            <p>
+              Use “Abrir pasta” para trabalhar com código existente ou “Novo projeto” para começar
+              do zero.
+            </p>
+            <p>Para usar uma ferramenta sem projeto, escolha uma opção no menu lateral.</p>
+          </section>
+        )}
+        {data && data.length > 0 && (
+          <div className="launch-grid" inert={action.busy || loading}>
+            <section className="project-picker" aria-label="Projetos recentes">
+              <label className="project-search">
+                <Icon name="search" size={18} />
+                <input
+                  type="search"
+                  aria-label="Buscar por nome ou pasta"
+                  placeholder="Buscar por nome ou pasta"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' && selected && !event.nativeEvent.isComposing)
+                      onOpen(selected)
+                  }}
+                />
+              </label>
+              <h3>
+                {search ? 'Resultados' : 'Recentes'} · {matches.length}
+              </h3>
+              {matches.map((project) => (
+                <button
+                  key={project.id}
+                  className="project-option"
+                  aria-pressed={project.id === selected?.id}
+                  onClick={() => setSelectedId(project.id)}
+                >
+                  <Icon name="folder" />
+                  <span>
+                    <strong>{project.name}</strong>
+                    <small title={project.path}>{project.path}</small>
+                  </span>
+                  <Icon name="arrow" size={16} />
+                </button>
+              ))}
             </section>
-          )}
-          {data && data.length > 0 && (
-            <div className="launch-grid" inert={action.busy || loading}>
-              <section className="project-picker" aria-label="Projetos recentes">
-                <label className="project-search">
-                  <Icon name="search" size={18} />
-                  <input type="search" aria-label="Buscar por nome ou pasta"
-                    placeholder="Buscar por nome ou pasta" value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' && selected && !event.nativeEvent.isComposing)
-                        onOpen(selected)
-                    }} />
-                </label>
-                <h3>{search ? 'Resultados' : 'Recentes'} · {matches.length}</h3>
-                {matches.map((project) => (
-                  <button key={project.id} className="project-option"
-                    aria-pressed={project.id === selected?.id}
-                    onClick={() => setSelectedId(project.id)}>
-                    <Icon name="folder" />
-                    <span>
-                      <strong>{project.name}</strong>
-                      <small title={project.path}>{project.path}</small>
-                    </span>
-                    <Icon name="arrow" size={16} />
-                  </button>
-                ))}
+            {selected ? (
+              <ProjectDetails
+                key={selected.id}
+                project={selected}
+                onOpen={onOpen}
+                onForget={() => void forget(selected)}
+              />
+            ) : (
+              <section className="launch-empty">
+                <h2>Nenhum projeto encontrado</h2>
+                <button className="button" onClick={() => setQuery('')}>
+                  Limpar busca
+                </button>
               </section>
-              {selected ? (
-                <ProjectDetails key={selected.id} project={selected} onOpen={onOpen}
-                  onForget={() => void forget(selected)} />
-              ) : (
-                <section className="launch-empty">
-                  <h2>Nenhum projeto encontrado</h2>
-                  <button className="button" onClick={() => setQuery('')}>Limpar busca</button>
-                </section>
-              )}
-            </div>
-          )}
-        </div>
-      </main>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { LOCAL } from '@shared/workspace'
 import { useCallback, useState } from 'react'
 import type { Container, ContainerAction } from '@shared/docker'
 import { Empty, ErrorBox, Tabs } from '../../components/ui'
@@ -36,16 +37,30 @@ function Containers({ projectId }: { projectId: string }): React.JSX.Element {
     await reload()
   }
 
+  const [needle, setNeedle] = useState('')
   if (!data) return error ? <ErrorBox>{error}</ErrorBox> : <p className="hint">Carregando…</p>
   const own = data.filter((container) => container.inProject)
   const others = data.length - own.length
-  const visible = showAll ? data : own
+  const visible = (showAll || projectId === LOCAL ? data : own).filter((container) =>
+    [container.name, container.image, container.ports, container.status]
+      .join(' ')
+      .toLowerCase()
+      .includes(needle.trim().toLowerCase())
+  )
   const selected = data.find((container) => container.id === logsOf)
 
   return (
     <>
       <ErrorBox>{action.error ?? error}</ErrorBox>
-      {others > 0 && (
+      <input
+        type="search"
+        className="tool-filter"
+        aria-label="Buscar containers"
+        placeholder="Nome, imagem, porta ou estado"
+        value={needle}
+        onChange={(e) => setNeedle(e.target.value)}
+      />
+      {projectId !== LOCAL && others > 0 && (
         <label className="check">
           <input
             type="checkbox"
@@ -56,9 +71,13 @@ function Containers({ projectId }: { projectId: string }): React.JSX.Element {
         </label>
       )}
       {visible.length === 0 ? (
-        <Empty title="Nenhum container deste projeto">
-          Use &ldquo;Subir ambiente&rdquo; na visão geral para criar os do Docker Compose.
-        </Empty>
+        needle || projectId === LOCAL ? (
+          <Empty title="Nenhum container encontrado" />
+        ) : (
+          <Empty title="Nenhum container deste projeto">
+            Use &ldquo;Subir ambiente&rdquo; na visão geral para criar os do Docker Compose.
+          </Empty>
+        )
       ) : (
         <ul className="list">
           {visible.map((container) => (

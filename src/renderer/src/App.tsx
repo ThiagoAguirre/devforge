@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { Project } from '@shared/types'
-import { Home } from './screens/Home'
+import { Workspace } from './screens/Workspace'
 import { NewProject } from './screens/NewProject'
 import { ProjectScreen, type Destination } from './screens/ProjectScreen'
 
 type Route =
-  { screen: 'home' } | { screen: 'new' } | { screen: 'project'; id: string; build: boolean; destination?: Destination }
+  | { screen: 'home' }
+  | { screen: 'new' }
+  | { screen: 'project'; id: string; build: boolean; destination?: Destination }
 
 function App(): React.JSX.Element {
   const [route, setRoute] = useState<Route>({ screen: 'home' })
@@ -16,7 +18,7 @@ function App(): React.JSX.Element {
   switch (route.screen) {
     case 'home':
       return (
-        <Home
+        <Workspace
           onNew={() => setRoute({ screen: 'new' })}
           onOpen={(project, destination) =>
             setRoute({ screen: 'project', id: project.id, build: false, destination })
@@ -27,7 +29,13 @@ function App(): React.JSX.Element {
       return <NewProject onBack={goHome} onCreated={(project) => openProject(project, true)} />
     case 'project':
       return (
-        <ProjectScreen key={route.id} projectId={route.id} build={route.build} destination={route.destination} onBack={goHome} />
+        <ProjectScreen
+          key={route.id}
+          projectId={route.id}
+          build={route.build}
+          destination={route.destination}
+          onBack={goHome}
+        />
       )
   }
 }

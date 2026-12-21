@@ -2,6 +2,20 @@
 
 App de desktop para desenvolvedores: projetos, bancos, Docker, arquitetura e ambientes num lugar só.
 
+## Área de trabalho
+
+![Área de trabalho com dados de demonstração](docs/inicio.png)
+
+Use **Ctrl+K** (⌘K no macOS) para buscar ferramentas, pastas e conexões. Use as setas e Enter para abrir um resultado. Com **Nova conexão**, escolha [o tipo de serviço](docs/conexoes.png). Os bancos avulsos ficam separados dos vinculados a uma pasta.
+
+- **Bancos de dados** — escolha a conexão antes de carregar o esquema. Busque por tabela, coleção ou coluna. Ctrl+Enter executa a seleção ou a consulta. Abra um projeto para usar o assistente de SQL.
+- **[Redis](docs/redis.png)** — use uma instância standalone. Configure servidor, porta, banco e TLS. Use `*` ou um padrão como `sessao:*`. A varredura SCAN pode retornar páginas vazias antes de terminar. Consulte tipo, TTL e os primeiros 4 KiB de strings. Chaves binárias não são suportadas. Não há comandos de escrita nem persistência da senha.
+- **Docker** — filtre os containers locais por nome, imagem, porta ou estado. Dentro de um projeto o filtro inicial é o Compose da pasta.
+- **Kafka e [AWS](docs/aws.png)** — configurações independentes por projeto e na área avulsa. O guia explica EC2, RDS, Lambda e S3 sem acessar a conta. Para consultar recursos selecione perfil e região. A consulta de custos é opcional.
+- **Arquiteturas** — rascunho avulso com modelos e exportação Mermaid. Para detectar a estrutura do código, abra um projeto.
+
+As capturas usam dados fictícios. Cada instalação mantém as conexões avulsas em um registro reservado no SQLite, sem acesso a pasta ou terminal.
+
 ## Rodar
 
 Precisa do Node.js 22 ou mais novo. No Linux, também de `python3`, `make` e `g++`, para compilar o terminal.
