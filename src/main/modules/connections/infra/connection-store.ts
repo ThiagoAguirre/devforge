@@ -34,7 +34,9 @@ export class ConnectionStore {
     const sealed = this.row(id)?.password
     if (!sealed) {
       throw new UserError(
-        'A senha não ficou salva porque este computador não tem um cofre de senhas. Clique em Editar e digite de novo.'
+        safeStorage.isEncryptionAvailable()
+          ? 'Esta conexão está sem senha. Clique em Editar e digite.'
+          : 'A senha não ficou salva porque este computador não tem um cofre de senhas. Clique em Editar e digite de novo.'
       )
     }
     try {

@@ -1,6 +1,6 @@
-import { access, mkdir, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   app,
   BrowserWindow,
@@ -17,7 +17,14 @@ import type { Requests } from '../core/requests'
 import { findAgent } from '../modules/ai/infra/agent-detector'
 import { askAgent } from '../modules/ai/infra/agent-runner'
 import { chatPrompt, onlyCode, queryPrompt } from '../modules/ai/domain/prompt'
-import { DiagramStore } from '../modules/architecture/application/diagram-store'
+import type { AppBackup } from '../modules/app-backup/application/app-backup'
+import {
+  openBackup,
+  parseBackup,
+  writeBackup,
+  type BackupFile
+} from '../modules/app-backup/domain/backup-file'
+import type { DiagramStore } from '../modules/architecture/application/diagram-store'
 import { detectGraph } from '../modules/architecture/infra/graph-builder'
 import * as redis from '../modules/redis/client'
 import * as aws from '../modules/aws/infra/aws-client'
@@ -31,7 +38,8 @@ import { suggestConnection } from '../modules/database/domain/suggest-connection
 import { readComposeFile } from '../modules/docker/infra/compose-reader'
 import { actOnStack, listStacks } from '../modules/docker/infra/compose-stacks'
 import * as engine from '../modules/docker/infra/docker-engine'
-import { HttpStore } from '../modules/http/infra/http-store'
+import { addMissing, readEnvironments } from '../modules/environments/infra/env-reader'
+import type { HttpStore } from '../modules/http/infra/http-store'
 import { sendHttp } from '../modules/http/infra/http-client'
 import * as kafka from '../modules/kafka/infra/kafka-client'
 import { addKafkaToCompose, detectBroker, LOCAL_BROKER } from '../modules/kafka/infra/kafka-compose'
@@ -44,6 +52,9 @@ import type { TerminalManager } from '../modules/terminal/infra/terminal-manager
 import * as schemas from './schemas'
 
 export interface Services {
+  backup: AppBackup
+  diagrams: DiagramStore
+  httpStore: HttpStore
   projects: ProjectService
   terminals: TerminalManager
   requests: Requests
@@ -52,6 +63,8 @@ export interface Services {
   connections: ConnectionService
 }
 
+const BACKUP_FILTER = [{ name: 'Backup do DevForge', extensions: ['devforge'] }]
+const MAX_BACKUP_BYTES = 200 * 1024 * 1024
 const DEFAULT_AWS: AwsSettings = { profile: '', region: 'sa-east-1' }
 
 async function pickOpenFile(options: OpenDialogOptions): Promise<string | null> {
@@ -115,8 +128,9 @@ async function commandFor(path: string, target: string): Promise<string | null> 
 /** Valida cada pedido da tela e entrega ao módulo certo. */
 export function createHandlers(services: Services): Handlers {
   const { projects, terminals, requests, settings, databases, connections } = services
-  const diagrams = new DiagramStore(settings)
-  const httpStore = new HttpStore(settings)
+  const { backup, diagrams, httpStore } = services
+  /** Arquivo escolhido para importar, e o conteúdo depois de aberto com a senha */
+  let chosen: { file: BackupFile; content: unknown } | null = null
   const project = (id: unknown): ReturnType<ProjectService['get']> =>
     projects.get(schemas.projectId.parse(id))
 
@@ -326,6 +340,13 @@ export function createHandlers(services: Services): Handlers {
         return folder
       }
     },
+    environments: {
+      read: (id) => readEnvironments(project(id).path),
+      addMissing: async (id, folder, file) => {
+        await addMissing(project(id).path, schemas.path.parse(folder), schemas.path.parse(file))
+        return null
+      }
+    },
     checklists: {
       done: (id) => settings.get<string[]>(scope(id), 'checklists') ?? [],
       save: (id, done) => {
@@ -410,6 +431,52 @@ export function createHandlers(services: Services): Handlers {
           const cwd = folder(question.projectId) ?? (await emptyFolder())
           return { text: onlyCode(await askAgent(await findAgent(), prompt, cwd, signal)) }
         })
+      }
+    },
+    appBackup: {
+      save: async (input) => {
+        const password = schemas.backupPassword.parse(input)
+        const file = await pickSaveFile({
+          title: 'Salvar o backup do DevForge',
+          defaultPath: `devforge-${new Date().toISOString().slice(0, 10)}.devforge`,
+          filters: BACKUP_FILTER
+        })
+        if (!file) return null
+        // Um backup pela metade não pode tomar o lugar de um bom
+        const partial = `${file}.parcial`
+        await writeFile(partial, await writeBackup(backup.collect(password !== null), password), {
+          mode: 0o600
+        })
+        await rename(partial, file)
+        return file
+      },
+      choose: async () => {
+        const path = await pickOpenFile({
+          title: 'Escolha um backup do DevForge',
+          filters: BACKUP_FILTER,
+          properties: ['openFile']
+        })
+        if (!path) return null
+        if ((await stat(path)).size > MAX_BACKUP_BYTES) {
+          throw new UserError('Este arquivo é grande demais para ser um backup do DevForge.')
+        }
+        const file = parseBackup(await readFile(path, 'utf8'))
+        chosen = { file, content: null }
+        return { file: basename(path), sealed: 'sealed' in file, createdAt: file.createdAt }
+      },
+      preview: async (password) => {
+        if (!chosen) throw new UserError('Escolha o arquivo do backup.')
+        const current = chosen
+        const content = await openBackup(current.file, schemas.anyPassword.parse(password))
+        const summary = await backup.summarize(content)
+        current.content = content
+        return summary
+      },
+      restore: (replace) => {
+        if (!chosen?.content) throw new UserError('Escolha o arquivo do backup.')
+        backup.restore(chosen.content, schemas.flag.parse(replace))
+        chosen = null
+        return null
       }
     },
     requests: {

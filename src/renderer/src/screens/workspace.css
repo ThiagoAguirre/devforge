@@ -894,3 +894,269 @@ td.editing textarea {
 .db-table em {
   padding: 0 10px;
 }
+
+/* Variáveis de ambiente */
+.environments,
+.environments > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.environments .check {
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.env-table thead th {
+  vertical-align: top;
+  z-index: 2;
+}
+
+.env-table code {
+  color: var(--text);
+}
+
+.env-table thead small {
+  display: block;
+}
+
+.env-table thead button {
+  padding: 2px 0;
+  color: var(--red-text);
+}
+
+/* O nome fica à vista quando há muitos arquivos */
+.env-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--raised);
+}
+
+.env-table thead tr > :first-child {
+  z-index: 3;
+}
+
+.env-state {
+  color: var(--muted);
+}
+
+.env-state.is-filled {
+  color: var(--ok);
+}
+
+.env-state.is-empty,
+.env-state.is-missing {
+  font-weight: 600;
+  color: var(--red-text);
+}
+
+/* Explicação de cada tela */
+.with-action > .button {
+  flex: none;
+}
+
+.module-help {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.module-help > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--red-text);
+}
+
+.module-help > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.module-help > .button {
+  flex: none;
+}
+
+.module-help :is(p, ul) {
+  max-width: 80ch;
+}
+
+.module-help ul,
+.guide ul {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13.5px;
+  list-style: disc;
+}
+
+.module-help .hint {
+  margin-top: 6px;
+}
+
+/* Guia */
+.guide,
+.guide > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide {
+  gap: var(--space-5);
+}
+
+.guide > .toolbar input {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.guide-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+
+.guide .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+
+.guide h3 svg {
+  color: var(--red-text);
+}
+
+.guide .card p {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.guide .card .guide-tip {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.guide .card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.guide .card .button {
+  margin-top: 0;
+}
+
+/* Boas-vindas */
+.welcome-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 230px;
+}
+
+.welcome footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.welcome footer .hint {
+  margin-right: auto;
+}
+
+.welcome-places {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.welcome-places li {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+}
+
+.welcome-places strong {
+  display: block;
+  color: var(--text);
+}
+
+.welcome svg {
+  flex: none;
+}
+
+.welcome-body svg {
+  color: var(--red-text);
+}
+
+.welcome-topics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px var(--space-3);
+}
+
+.welcome-topics li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Backup do app */
+.backup {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: var(--space-3);
+}
+
+.backup .check strong {
+  display: block;
+}
+
+.backup .check span {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.backup .check strong,
+.backup .check span:not(:has(strong)) {
+  color: var(--text);
+}
+
+.card.backup .button {
+  margin-top: 0;
+}
+
+.backup .toolbar .hint {
+  overflow-wrap: anywhere;
+}
+
+.backup-parts div {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.backup-parts small {
+  color: var(--muted);
+}

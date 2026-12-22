@@ -1,4 +1,5 @@
 import type { RedisEndpoint, RedisProfile, KeyPage, KeyInfo } from './redis'
+import type { BackupSummary, ChosenBackup } from './app-backup'
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
 import type {
@@ -11,6 +12,7 @@ import type {
 } from './aws'
 import type { Connection, ConnectionInput } from './connections'
 import type { Diagram } from './diagram'
+import type { EnvironmentFolder } from './environments'
 import type { TextFile } from './files'
 import type {
   ConnectionSuggestion,
@@ -129,6 +131,12 @@ export interface Api {
     /** Pergunta a pasta e salva os arquivos; devolve a pasta, ou null se a pessoa cancelar */
     saveCode(files: TextFile[]): string | null
   }
+  environments: {
+    /** Só os nomes das variáveis e se têm valor. Os valores nunca chegam à tela */
+    read(projectId: string): EnvironmentFolder[]
+    /** Acrescenta ao arquivo, sem valor, os nomes que só os outros da pasta têm */
+    addMissing(projectId: string, folder: string, file: string): null
+  }
   checklists: {
     done(projectId: string | null): string[]
     save(projectId: string | null, done: string[]): null
@@ -165,6 +173,16 @@ export interface Api {
   ai: {
     ask(question: AiQuestion, requestId: string): AiAnswer
   }
+  appBackup: {
+    /** Pergunta onde salvar. Sem senha, o arquivo não leva senhas nem requisições HTTP */
+    save(password: string | null): string | null
+    /** Pergunta qual arquivo importar */
+    choose(): ChosenBackup | null
+    /** O que há no arquivo escolhido, sem importar nada */
+    preview(password: string | null): BackupSummary
+    /** Junta com o que existe aqui; `replace` troca o que está nos dois lados */
+    restore(replace: boolean): null
+  }
   requests: {
     cancel(requestId: string): null
   }
@@ -200,11 +218,13 @@ export const METHODS = {
     'networks'
   ],
   architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram', 'saveCode'],
+  environments: ['read', 'addMissing'],
   checklists: ['done', 'save'],
   kafka: ['source', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
   aws: ['profiles', 'settings', 'overview', 'metric', 'logs', 'costs'],
   http: ['collection', 'save', 'send'],
   ai: ['ask'],
+  appBackup: ['save', 'choose', 'preview', 'restore'],
   requests: ['cancel']
 } as const satisfies { [G in keyof Api]: Names<Api[G]> }
 

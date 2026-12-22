@@ -23,10 +23,14 @@ export class DiagramStore {
 
   save(scope: string, diagram: Diagram): void {
     const others = this.list(scope).filter((item) => item.id !== diagram.id)
-    if (others.length >= MAX_DIAGRAMS) {
+    this.replaceAll(scope, [diagram, ...others])
+  }
+
+  replaceAll(scope: string, diagrams: Diagram[]): void {
+    if (diagrams.length > MAX_DIAGRAMS) {
       throw new UserError(`Cada projeto guarda até ${MAX_DIAGRAMS} diagramas.`)
     }
-    this.settings.set(scope, 'diagrams', [diagram, ...others])
+    this.settings.set(scope, 'diagrams', diagrams)
   }
 
   remove(scope: string, id: string): void {

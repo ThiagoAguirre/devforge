@@ -6,6 +6,9 @@ import { TERMINAL_CHANNELS } from '../shared/api'
 import { openAppDatabase } from './core/database'
 import { Requests } from './core/requests'
 import { registerIpc } from './ipc/register'
+import { AppBackup } from './modules/app-backup/application/app-backup'
+import { DiagramStore } from './modules/architecture/application/diagram-store'
+import { HttpStore } from './modules/http/infra/http-store'
 import { DatabaseService } from './modules/database/application/database-service'
 import { ConnectionService } from './modules/connections/application/connection-service'
 import { ConnectionStore } from './modules/connections/infra/connection-store'
@@ -63,7 +66,12 @@ if (!app.requestSingleInstanceLock()) {
     app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
 
     const db = openAppDatabase(join(app.getPath('userData'), 'devforge.db'))
-    const projects = new ProjectService(new SqliteProjectRepository(db))
+    const settings = new SettingsStore(db)
+    const repository = new SqliteProjectRepository(db)
+    const connectionStore = new ConnectionStore(db)
+    const diagrams = new DiagramStore(settings)
+    const httpStore = new HttpStore(settings)
+    const projects = new ProjectService(repository)
     const terminals = new TerminalManager((event) => {
       for (const window of BrowserWindow.getAllWindows()) {
         window.webContents.send(TERMINAL_CHANNELS.data, event)
@@ -75,9 +83,12 @@ if (!app.requestSingleInstanceLock()) {
       projects,
       terminals,
       requests,
-      settings: new SettingsStore(db),
+      settings,
+      diagrams,
+      httpStore,
       databases,
-      connections: new ConnectionService(new ConnectionStore(db), databases)
+      connections: new ConnectionService(connectionStore, databases),
+      backup: new AppBackup(db, repository, connectionStore, settings, diagrams, httpStore)
     })
     app.on('will-quit', () => {
       requests.cancelAll()

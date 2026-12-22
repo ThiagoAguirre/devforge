@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
+import { isDatabase } from '@shared/connections'
 import { ConnectionForm } from '../components/ConnectionForm'
+import { HelpButton, ModuleHelp } from '../components/ModuleHelp'
 import { Sidebar } from '../components/Sidebar'
 import { ErrorBox } from '../components/ui'
 import { describe, iconOf, kindLabelOf } from '../lib/connections'
@@ -23,6 +25,7 @@ export function ConnectionScreen(props: ConnectionScreenProps): React.JSX.Elemen
   const [editing, setEditing] = useState(false)
   const [revision, setRevision] = useState(0)
   const connection = data?.find((item) => item.id === connectionId)
+  const topic = connection && !isDatabase(connection) ? connection.kind : 'database'
 
   return (
     <div className="app">
@@ -47,10 +50,14 @@ export function ConnectionScreen(props: ConnectionScreenProps): React.JSX.Elemen
                 <h1>{connection.name}</h1>
                 <div className="path">{describe(connection)}</div>
               </div>
-              <button className="button small" onClick={() => setEditing(true)}>
-                Editar
-              </button>
+              <div className="toolbar">
+                <HelpButton topic={topic} />
+                <button className="button small" onClick={() => setEditing(true)}>
+                  Editar
+                </button>
+              </div>
             </header>
+            <ModuleHelp topic={topic} />
             <div className="module" key={revision}>
               {connection.kind === 'kafka' && (
                 <KafkaModule projectId={null} connection={connection} />

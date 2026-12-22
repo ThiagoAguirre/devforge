@@ -58,3 +58,26 @@ export function toggleSidebar(): void {
   sidebar = isCollapsed() ? 'open' : 'collapsed'
   write(SIDEBAR_KEY, sidebar)
 }
+
+/** A explicação de uma tela aparece na primeira visita e fica fechada depois. */
+const helpKey = (topic: string): string => `devforge.help.${topic}`
+const help = new Map<string, boolean>()
+
+export const useHelpOpen = (topic: string): boolean =>
+  useSyncExternalStore(subscribe, () => help.get(topic) ?? read(helpKey(topic)) !== 'closed')
+
+export function setHelpOpen(topic: string, open: boolean): void {
+  help.set(topic, open)
+  // Reabrir vale só agora: na próxima visita a pessoa já conhece a tela
+  write(helpKey(topic), 'closed')
+}
+
+const WELCOME_KEY = 'devforge.welcome'
+let welcome = read(WELCOME_KEY) !== 'seen'
+
+export const useWelcome = (): boolean => useSyncExternalStore(subscribe, () => welcome)
+
+export function setWelcome(open: boolean): void {
+  welcome = open
+  write(WELCOME_KEY, 'seen')
+}

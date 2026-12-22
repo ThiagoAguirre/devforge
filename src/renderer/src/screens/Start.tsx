@@ -11,6 +11,8 @@ import { forgetSimulator } from '../modules/architecture/storage'
 import type { HomeSection } from './HomeScreen'
 
 interface StartProps {
+  /** Já abre o formulário para uma conexão deste tipo */
+  initialKind: ConnectionKind | null
   onConnection: (id: string) => void
   onProject: (id: string) => void
   onTool: (section: HomeSection) => void
@@ -58,10 +60,15 @@ const TOOLS: {
   }
 ]
 
-export function Start({ onConnection, onProject, onTool }: StartProps): React.JSX.Element {
+export function Start({
+  initialKind,
+  onConnection,
+  onProject,
+  onTool
+}: StartProps): React.JSX.Element {
   const connections = useRemote(useCallback(() => window.devforge.connections.list(), []))
   const projects = useRemote(useCallback(() => window.devforge.projects.list(), []))
-  const [editing, setEditing] = useState<Connection | ConnectionKind | null>(null)
+  const [editing, setEditing] = useState<Connection | ConnectionKind | null>(initialKind)
   const action = useAction()
 
   const projectName = (id: string | null): string | undefined =>

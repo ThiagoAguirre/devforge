@@ -1,4 +1,6 @@
+import { isAbsolute, win32 } from 'node:path'
 import { z } from 'zod'
+import { MIN_BACKUP_PASSWORD } from '../../shared/app-backup'
 import { NODE_KINDS } from '../../shared/architecture'
 import { GROUP_KINDS } from '../../shared/diagram'
 import { HTTP_BODIES, HTTP_METHODS } from '../../shared/http'
@@ -101,6 +103,8 @@ export const composeAction = z.enum(['up', 'build', 'pull', 'start', 'stop', 're
 const elementId = z.string().min(1).max(200)
 const side = z.enum(['top', 'right', 'bottom', 'left']).optional()
 const longText = z.string().max(5000).optional()
+
+export const path = z.string().max(4096)
 
 /** Arquivos gerados pela tela. Um nome nunca aponta para outra pasta. */
 export const codeFiles = z
@@ -309,3 +313,52 @@ export const dockerOperation = z.union([
     })
     .refine((o) => !!o.host === !!o.port, 'Informe as duas portas ou deixe ambas vazias')
 ])
+
+export const flag = z.boolean()
+export const anyPassword = z.string().max(1000).nullable()
+export const backupPassword = z
+  .string()
+  .min(MIN_BACKUP_PASSWORD, `Use uma senha de pelo menos ${MIN_BACKUP_PASSWORD} caracteres.`)
+  .max(1000)
+  .nullable()
+
+/** Conteúdo de um backup do app. Vem de um arquivo, então nada nele é confiável. */
+export const backupContent = z
+  .object({
+    projects: z
+      .array(
+        z.object({
+          id: uuid,
+          name: z.string().min(1).max(500),
+          path: z
+            .string()
+            .max(4096)
+            .refine((value) => isAbsolute(value) || win32.isAbsolute(value)),
+          description: z.string().max(5000),
+          agent: agentId.nullable(),
+          createdAt: z.iso.datetime(),
+          lastOpenedAt: z.iso.datetime()
+        })
+      )
+      .max(2000),
+    connections: z.array(connection.and(z.object({ id: uuid }))).max(2000),
+    favorites: z.array(z.object({ connectionId: uuid, items: favorites })).max(2000),
+    scopes: z
+      .array(
+        z.object({
+          /** null é a tela inicial */
+          projectId: uuid.nullable(),
+          diagrams: z.array(diagram).max(200),
+          redis: redisProfiles,
+          checklists: checklist,
+          kafka: kafkaSource.optional(),
+          aws: awsSettings.optional(),
+          http: httpCollection.optional()
+        })
+      )
+      .max(2001)
+  })
+  .refine(({ projects, connections, scopes }) => {
+    const known = new Set<string | null>([null, ...projects.map((project) => project.id)])
+    return [...connections, ...scopes].every((item) => known.has(item.projectId))
+  })
