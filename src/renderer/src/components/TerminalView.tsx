@@ -4,7 +4,8 @@ import { Terminal } from '@xterm/xterm'
 import type { TerminalDataEvent, TerminalTarget } from '@shared/types'
 
 interface TerminalViewProps {
-  projectId: string
+  /** null só para terminais de containers */
+  projectId: string | null
   target: TerminalTarget
 }
 
@@ -22,7 +23,7 @@ export function TerminalView({ projectId, target }: TerminalViewProps): React.JS
       lineHeight: 1.3,
       cursorBlink: true,
       theme: {
-        background: '#080809',
+        background: '#0a0a0c',
         foreground: '#D8D8DB',
         cursor: '#FF4D5E',
         selectionBackground: 'rgba(215, 24, 42, 0.4)'

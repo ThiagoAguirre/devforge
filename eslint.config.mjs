@@ -32,5 +32,7 @@ export default defineConfig(
       ...eslintPluginReactRefresh.configs.vite.rules
     }
   },
+  // Scripts em JavaScript não têm onde declarar o tipo de retorno
+  { files: ['**/*.mjs'], rules: { '@typescript-eslint/explicit-function-return-type': 'off' } },
   eslintConfigPrettier
 )

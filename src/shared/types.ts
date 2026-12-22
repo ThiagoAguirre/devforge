@@ -55,8 +55,8 @@ export interface ProjectOverview {
   runCommands: RunCommand[]
 }
 
-/** Terminal comum, um agente ou um dos comandos de `runCommands` */
-export type TerminalTarget = 'shell' | AgentId | `run:${string}`
+/** Terminal comum, um agente, um dos comandos de `runCommands` ou dentro de um container */
+export type TerminalTarget = 'shell' | AgentId | `run:${string}` | `container:${string}`
 
 export interface TerminalSnapshot {
   id: string

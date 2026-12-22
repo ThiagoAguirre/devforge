@@ -16,9 +16,27 @@ const DATABASE_IMAGES: [RegExp, string][] = [
   [/mssql|sqlserver/, 'SQL Server']
 ]
 
-/** Troca ${VAR:-padrão} pelo padrão e ${VAR} pelo próprio nome. */
-export const applyDefaults = (value: string): string =>
-  value.replace(/\$\{(\w+)(?::?-([^}]*))?\}/g, (_, name, fallback) => fallback ?? name)
+const VARIABLE = /\$\$|\$\{(\w+)(?:(:?[-?+])([^}]*))?\}|\$([A-Za-z_]\w*)/g
+
+function interpolate(value: string, unknown: (name: string) => string): string {
+  return value.replace(VARIABLE, (match, braced, operator, argument, plain) => {
+    if (match === '$$') return '$'
+    return operator?.endsWith('-') ? argument : unknown(braced ?? plain)
+  })
+}
+
+/** Troca ${VAR:-padrão} pelo padrão e ${VAR} pelo próprio nome. Serve só para mostrar na tela. */
+export const applyDefaults = (value: string): string => interpolate(value, (name) => name)
+
+/** Igual, mas devolve null quando o valor depende de uma variável que o arquivo não informa. */
+export function knownValue(value: string): string | null {
+  let known = true
+  const result = interpolate(value, () => {
+    known = false
+    return ''
+  })
+  return known ? result : null
+}
 
 function publishedPort(port: unknown): string | null {
   if (typeof port === 'object' && port !== null && 'published' in port) {

@@ -1,5 +1,0 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 72" fill="none" stroke="#79c3ff" stroke-width="1.5" stroke-linejoin="round">
-  <defs><g id="box"><path fill="#225485" d="M0 8 15 0l15 8v17l-15 8L0 25Z"/><path fill="#397fb8" d="M0 8 15 0l15 8-15 8Z"/><path fill="#142f55" d="m15 16 15-8v17l-15 8Z"/><path d="M5 15v7m5-4v7" stroke="#80ceff"/></g></defs>
-  <use href="#box" x="10" y="25"/><use href="#box" x="45" y="25"/><use href="#box" x="27.5" y="5"/>
-  <path d="m8 54 18 10 17-9 17 9 18-10" stroke="#3985ca"/>
-</svg>

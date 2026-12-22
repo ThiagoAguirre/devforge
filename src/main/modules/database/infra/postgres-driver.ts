@@ -8,8 +8,10 @@ import {
   tlsOptions,
   toCell,
   type Credentials,
+  withForeignKeys,
   type DatabaseDriver
 } from '../domain/driver'
+import { lostRow } from '../domain/row-changes'
 
 const SCHEMA_SQL = `
   SELECT n.nspname AS "schema", c.relname AS "table", c.relkind IN ('v', 'm') AS "view",
@@ -22,6 +24,21 @@ const SCHEMA_SQL = `
   WHERE c.relkind IN ('r', 'p', 'v', 'm', 'f')
     AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg\\_%'
   ORDER BY 1, 2, a.attnum`
+
+const FOREIGN_KEYS_SQL = `
+  SELECT k.conname AS "constraint", n.nspname AS "schema", c.relname AS "table",
+         a.attname AS "column", tn.nspname AS "targetSchema", t.relname AS "targetTable",
+         ta.attname AS "targetColumn"
+  FROM pg_constraint k
+  JOIN pg_class c ON c.oid = k.conrelid
+  JOIN pg_namespace n ON n.oid = c.relnamespace
+  JOIN pg_class t ON t.oid = k.confrelid
+  JOIN pg_namespace tn ON tn.oid = t.relnamespace
+  CROSS JOIN LATERAL unnest(k.conkey, k.confkey) WITH ORDINALITY AS u(source, target, position)
+  JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = u.source
+  JOIN pg_attribute ta ON ta.attrelid = t.oid AND ta.attnum = u.target
+  WHERE k.contype = 'f' AND k.conparentid = 0
+  ORDER BY 2, 3, 1, u.position`
 
 const config = (c: Credentials): ClientConfig => ({
   host: c.host,
@@ -59,7 +76,20 @@ export const postgresDriver: DatabaseDriver = {
     }),
 
   schema: (c): Promise<SchemaTable[]> =>
-    withClient(c, async (client) => groupColumns((await client.query(SCHEMA_SQL)).rows)),
+    withClient(c, async (client) => {
+      const tables = groupColumns((await client.query(SCHEMA_SQL)).rows)
+      return withForeignKeys(tables, (await client.query(FOREIGN_KEYS_SQL)).rows)
+    }),
+
+  apply: (c, statements) =>
+    withClient(c, async (client) => {
+      // Se algo falhar, fechar a conexão sem COMMIT desfaz tudo
+      await client.query('BEGIN')
+      for (const { sql, values } of statements) {
+        if ((await client.query(sql, values)).rowCount !== 1) throw lostRow()
+      }
+      await client.query('COMMIT')
+    }),
 
   run: (c, text, signal): Promise<Omit<QueryResult, 'durationMs'>> =>
     withClient(c, async (client) => {

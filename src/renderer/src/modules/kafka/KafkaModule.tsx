@@ -1,15 +1,18 @@
-import { useCallback, useState, type FormEvent } from 'react'
-import type { KafkaMessage, KafkaOverview } from '@shared/kafka'
+import { useCallback, useMemo, useState, type FormEvent } from 'react'
+import type { Connection } from '@shared/connections'
+import type { KafkaMessage, KafkaOverview, KafkaSource } from '@shared/kafka'
 import { Empty, ErrorBox, Tabs } from '../../components/ui'
 import { useAction, useRemote } from '../../lib/remote'
 import { Learn } from './Learn'
 
 type Tab = 'cluster' | 'learn'
 
+type KafkaConnection = Extract<Connection, { kind: 'kafka' }>
+
 type KafkaModuleProps =
-  | { projectId: string; brokers?: undefined }
+  | { projectId: string; connection?: undefined }
   /** Conexão salva: já entra conectada */
-  | { projectId: null; brokers: string }
+  | { projectId: null; connection: KafkaConnection }
 
 export function KafkaModule(props: KafkaModuleProps): React.JSX.Element {
   const [tab, setTab] = useState<Tab>('cluster')
@@ -27,7 +30,7 @@ export function KafkaModule(props: KafkaModuleProps): React.JSX.Element {
       {tab === 'learn' && <Learn />}
       {tab === 'cluster' &&
         (props.projectId === null ? (
-          <Cluster brokers={props.brokers} projectId={null} />
+          <Cluster connectionId={props.connection.id} projectId={null} />
         ) : (
           <ProjectCluster projectId={props.projectId} />
         ))}
@@ -37,12 +40,21 @@ export function KafkaModule(props: KafkaModuleProps): React.JSX.Element {
 
 function ProjectCluster({ projectId }: { projectId: string }): React.JSX.Element {
   const api = window.devforge.kafka
-  const saved = useRemote(useCallback(() => api.brokers(projectId), [api, projectId]))
-  const [typed, setTyped] = useState<string | null>(null)
-  const [connected, setConnected] = useState<string | null>(null)
+  const saved = useRemote(useCallback(() => api.source(projectId), [api, projectId]))
+  const connections = useRemote(useCallback(() => window.devforge.connections.list(), []))
+  const [chosen, setChosen] = useState<KafkaSource | null>(null)
+  const [connected, setConnected] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const action = useAction()
-  const address = typed ?? saved.data ?? ''
+  const source = chosen ?? saved.data
+  const connectionId = source && 'connectionId' in source ? source.connectionId : ''
+  const address = source && 'brokers' in source ? source.brokers : ''
+  const options = connections.data?.filter((item) => item.kind === 'kafka') ?? []
+
+  const choose = (next: KafkaSource): void => {
+    setChosen(next)
+    setConnected(false)
+  }
 
   const addToCompose = async (): Promise<void> => {
     if (
@@ -62,23 +74,42 @@ function ProjectCluster({ projectId }: { projectId: string }): React.JSX.Element
         onSubmit={(event) => {
           event.preventDefault()
           setNotice(null)
-          setConnected(address)
+          setConnected(true)
         }}
       >
-        <label className="inline-field">
-          Broker
-          <input
-            value={address}
-            spellCheck={false}
-            onChange={(event) => {
-              setTyped(event.target.value)
-              setConnected(null)
-            }}
-          />
-        </label>
-        {connected === null && (
+        {options.length > 0 && (
+          <label className="inline-field">
+            Conexão
+            <select
+              value={connectionId}
+              onChange={({ target }) =>
+                choose(
+                  target.value ? { connectionId: target.value } : { brokers: 'localhost:9092' }
+                )
+              }
+            >
+              <option value="">Digitar o endereço</option>
+              {options.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!connectionId && (
+          <label className="inline-field">
+            Broker
+            <input
+              value={address}
+              spellCheck={false}
+              onChange={(event) => choose({ brokers: event.target.value })}
+            />
+          </label>
+        )}
+        {!connected && (
           <>
-            <button className="button small accent" disabled={!address}>
+            <button className="button small accent" disabled={!connectionId && !address}>
               Conectar
             </button>
             <button
@@ -92,37 +123,45 @@ function ProjectCluster({ projectId }: { projectId: string }): React.JSX.Element
           </>
         )}
       </form>
-      <ErrorBox>{action.error ?? saved.error}</ErrorBox>
+      <ErrorBox>{action.error ?? saved.error ?? connections.error}</ErrorBox>
       {notice && (
         <p className="notice" role="status">
           {notice}
         </p>
       )}
-      {connected === null ? (
-        <Empty title="Conecte um broker">
-          Funciona com Kafka sem senha, como o de desenvolvimento no Docker.
-        </Empty>
-      ) : (
+      {connected ? (
         <Cluster
-          key={connected}
-          brokers={connected}
+          key={connectionId || address}
+          {...(connectionId ? { connectionId } : { brokers: address })}
           projectId={projectId}
-          onDisconnect={() => setConnected(null)}
+          onDisconnect={() => setConnected(false)}
         />
+      ) : (
+        <Empty title="Conecte um broker">
+          Digite o endereço de um Kafka sem senha. Para usar senha ou TLS, salve uma conexão Kafka
+          no Início e escolha aqui.
+        </Empty>
       )}
     </>
   )
 }
 
 interface ClusterProps {
-  brokers: string
+  /** Um dos dois */
+  connectionId?: string
+  brokers?: string
   projectId: string | null
   onDisconnect?: () => void
 }
 
-function Cluster({ brokers, projectId, onDisconnect }: ClusterProps): React.JSX.Element {
+function Cluster(props: ClusterProps): React.JSX.Element {
+  const { connectionId, brokers = '', projectId, onDisconnect } = props
+  const source = useMemo<KafkaSource>(
+    () => (connectionId ? { connectionId } : { brokers }),
+    [connectionId, brokers]
+  )
   const { data, error, loading, reload } = useRemote(
-    useCallback(() => window.devforge.kafka.connect(brokers, projectId), [brokers, projectId])
+    useCallback(() => window.devforge.kafka.connect(source, projectId), [source, projectId])
   )
   return (
     <>
@@ -138,18 +177,18 @@ function Cluster({ brokers, projectId, onDisconnect }: ClusterProps): React.JSX.
           </button>
         )}
       </div>
-      {data && <Topics brokers={brokers} overview={data} onChanged={reload} />}
+      {data && <Topics source={source} overview={data} onChanged={reload} />}
     </>
   )
 }
 
 interface TopicsProps {
-  brokers: string
+  source: KafkaSource
   overview: KafkaOverview
   onChanged: () => Promise<void>
 }
 
-function Topics({ brokers, overview, onChanged }: TopicsProps): React.JSX.Element {
+function Topics({ source, overview, onChanged }: TopicsProps): React.JSX.Element {
   const api = window.devforge.kafka
   const [topic, setTopic] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -162,20 +201,20 @@ function Topics({ brokers, overview, onChanged }: TopicsProps): React.JSX.Elemen
   const open = async (next: string): Promise<void> => {
     if (next !== topic) setMessages(null)
     setTopic(next)
-    const result = await action.run(api.messages(brokers, next))
+    const result = await action.run(api.messages(source, next))
     if (result) setMessages(result.value)
   }
 
   const create = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    if (!(await action.run(api.createTopic(brokers, { name, partitions })))) return
+    if (!(await action.run(api.createTopic(source, { name, partitions })))) return
     setName('')
     await onChanged()
   }
 
   const send = async (event: FormEvent): Promise<void> => {
     event.preventDefault()
-    if (!topic || !(await action.run(api.produce(brokers, { topic, key, value })))) return
+    if (!topic || !(await action.run(api.produce(source, { topic, key, value })))) return
     setValue('')
     await open(topic)
   }

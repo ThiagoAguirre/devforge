@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { safeStorage } from 'electron'
 import type { Connection, ConnectionFields } from '../../../../shared/connections'
+import { PLAIN_KAFKA } from '../../../../shared/kafka'
 import { UserError } from '../../../core/errors'
+import { hasVault, seal, unseal } from '../../../core/vault'
 
 interface Row {
   id: string
@@ -33,17 +34,19 @@ export class ConnectionStore {
     const sealed = this.row(id)?.password
     if (!sealed) {
       throw new UserError(
-        'A senha não ficou salva porque este computador não tem um cofre de senhas. Clique em Editar e digite de novo.'
+        (await hasVault())
+          ? 'Esta conexão está sem senha. Clique em Editar e digite.'
+          : 'A senha não ficou salva porque este computador não tem um cofre de senhas. Clique em Editar e digite de novo.'
       )
     }
     try {
-      return (await safeStorage.decryptStringAsync(Buffer.from(sealed))).result
+      return await unseal(sealed)
     } catch {
       throw new UserError('Não consegui ler a senha salva. Clique em Editar e digite de novo.')
     }
   }
 
-  /** `password` é null nas conexões que não usam senha, como Kafka e AWS. */
+  /** `password` é null nas conexões que não usam senha, como AWS. */
   async save(
     id: string,
     projectId: string | null,
@@ -51,6 +54,17 @@ export class ConnectionStore {
     password: string | null
   ): Promise<Connection> {
     const sealed = password === null ? null : await seal(password)
+    return this.write(id, projectId, fields, password, sealed)
+  }
+
+  /** Grava de uma vez, para caber em uma transação. `sealed` é a senha já cifrada. */
+  write(
+    id: string,
+    projectId: string | null,
+    fields: ConnectionFields,
+    password: string | null,
+    sealed: Uint8Array | null
+  ): Connection {
     this.sessionPasswords.delete(id)
     if (password !== null && !sealed) this.sessionPasswords.set(id, password)
     this.db
@@ -73,17 +87,12 @@ export class ConnectionStore {
   }
 }
 
-/** Cifra a senha no cofre do sistema, ou devolve null se não houver um cofre de verdade. */
-async function seal(password: string): Promise<Buffer | null> {
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) return null
-  const sealed = await safeStorage.encryptStringAsync(password)
-  // No Linux sem cofre, o Electron cifra com uma chave fixa e pública, marcada como v10
-  const fixedKey = process.platform === 'linux' && sealed.subarray(0, 3).toString() === 'v10'
-  return fixedKey ? null : sealed
-}
+/** Conexões Kafka antigas só tinham o endereço. */
+const withDefaults = (fields: ConnectionFields): ConnectionFields =>
+  fields.kind === 'kafka' ? { ...PLAIN_KAFKA, ...fields } : fields
 
 const toConnection = (row: Row): Connection => ({
-  ...(JSON.parse(row.fields) as ConnectionFields),
+  ...withDefaults(JSON.parse(row.fields) as ConnectionFields),
   id: row.id,
   projectId: row.project_id,
   passwordSaved: row.password !== null

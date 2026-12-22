@@ -1,10 +1,29 @@
 import type { RedisEndpoint, RedisProfile, KeyPage, KeyInfo } from './redis'
+import type { BackupSummary, ChosenBackup } from './app-backup'
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
-import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
-import type { Connection, ConnectionInput } from './connections'
-import type { ConnectionSuggestion, QueryResult, SchemaTable } from './database'
 import type {
+  AwsLogLine,
+  AwsMetric,
+  AwsMetricTarget,
+  AwsOverview,
+  AwsSettings,
+  CostReport
+} from './aws'
+import type { Connection, ConnectionInput } from './connections'
+import type { Diagram } from './diagram'
+import type { EnvironmentFolder } from './environments'
+import type { TextFile } from './files'
+import type {
+  ConnectionSuggestion,
+  FavoriteQuery,
+  QueryResult,
+  RowChange,
+  SchemaTable
+} from './database'
+import type {
+  ComposeAction,
+  ComposeStack,
   Report,
   Usage,
   Operation,
@@ -13,7 +32,36 @@ import type {
   DockerInventory,
   DockerNetwork
 } from './docker'
-import type { KafkaMessage, KafkaOverview, NewKafkaMessage, NewKafkaTopic } from './kafka'
+import type {
+  ForgeAccount,
+  ForgeOverview,
+  ForgeProvider,
+  ForgePullDetails,
+  ForgeRepository,
+  NewForgePull
+} from './forge'
+import type {
+  GitBranch,
+  GitCommit,
+  GitCommitDetails,
+  GitFileAction,
+  GitStatus,
+  GitSync
+} from './git'
+import type {
+  HttpCollection,
+  HttpPair,
+  HttpRequest,
+  HttpResponse,
+  SavedHttpCollection
+} from './http'
+import type {
+  KafkaMessage,
+  KafkaOverview,
+  KafkaSource,
+  NewKafkaMessage,
+  NewKafkaTopic
+} from './kafka'
 import type {
   Project,
   ProjectOverview,
@@ -40,8 +88,8 @@ export interface Api {
     changeFolder(projectId: string): Project | null
   }
   terminal: {
-    /** Continua o terminal já aberto, ou começa outro */
-    open(projectId: string, target: TerminalTarget, restart?: boolean): TerminalSnapshot
+    /** Continua o terminal já aberto, ou começa outro. Fora de um projeto, só em containers */
+    open(projectId: string | null, target: TerminalTarget, restart?: boolean): TerminalSnapshot
   }
   connections: {
     /** Todas, com e sem projeto */
@@ -56,6 +104,18 @@ export interface Api {
     suggest(projectId: string): ConnectionSuggestion | null
     schema(connectionId: string): SchemaTable[]
     run(connectionId: string, text: string, requestId: string): QueryResult
+    /** Salva as alterações feitas na tabela, todas ou nenhuma */
+    applyChanges(
+      connectionId: string,
+      table: { schema: string; name: string },
+      changes: RowChange[]
+    ): null
+    favorites(connectionId: string): FavoriteQuery[]
+    saveFavorites(connectionId: string, favorites: FavoriteQuery[]): null
+    /** Pergunta onde salvar; devolve o arquivo, ou null se a pessoa cancelar */
+    backup(connectionId: string, requestId: string): string | null
+    /** Pergunta qual arquivo e troca o conteúdo do banco pelo dele */
+    restore(connectionId: string, requestId: string): string | null
   }
   redis: {
     profiles(projectId: string | null): RedisProfile[]
@@ -71,26 +131,73 @@ export interface Api {
     logs(containerId: string): string
     act(containerId: string, action: ContainerAction): null
     inventory(): DockerInventory
+    /** O do projeto primeiro, mesmo parado, e os outros que o Docker conhece */
+    stacks(projectId: string | null): ComposeStack[]
+    /** `stack` null é o ambiente do projeto. Volumes nunca são apagados */
+    compose(projectId: string | null, stack: string | null, action: ComposeAction): null
     networks(projectId: string | null): DockerNetwork[]
   }
   architecture: {
     detected(projectId: string): ArchitectureGraph
-    draft(projectId: string | null): ArchitectureGraph
-    saveDraft(projectId: string | null, graph: ArchitectureGraph): null
+    /** Do último alterado para o mais antigo. null são os da tela inicial */
+    diagrams(projectId: string | null): Diagram[]
+    /** Cria ou substitui */
+    saveDiagram(projectId: string | null, diagram: Diagram): null
+    removeDiagram(projectId: string | null, diagramId: string): null
+    /** Pergunta a pasta e salva os arquivos; devolve a pasta, ou null se a pessoa cancelar */
+    saveCode(files: TextFile[]): string | null
+  }
+  environments: {
+    /** Só os nomes das variáveis e se têm valor. Os valores nunca chegam à tela */
+    read(projectId: string): EnvironmentFolder[]
+    /** Acrescenta ao arquivo, sem valor, os nomes que só os outros da pasta têm */
+    addMissing(projectId: string, folder: string, file: string): null
+  }
+  git: {
+    /** null quando a pasta não é um repositório */
+    status(projectId: string): GitStatus | null
+    init(projectId: string): null
+    diff(projectId: string, path: string, staged: boolean): string
+    /** `discard` perde as alterações: volta ao que está preparado e apaga arquivos novos */
+    files(projectId: string, action: GitFileAction, paths: string[]): null
+    commit(projectId: string, message: string): null
+    branches(projectId: string): GitBranch[]
+    switchBranch(projectId: string, name: string): null
+    createBranch(projectId: string, name: string): null
+    removeBranch(projectId: string, name: string): null
+    log(projectId: string): GitCommit[]
+    show(projectId: string, hash: string): GitCommitDetails
+    /** Usa o login do Git que já existe no computador */
+    sync(projectId: string, action: GitSync, requestId: string): null
+    addRemote(projectId: string, url: string): null
+    /** Pergunta a pasta, baixa o repositório e cria o projeto; null se a pessoa cancelar */
+    clone(url: string, requestId: string): Project | null
+  }
+  forge: {
+    accounts(): ForgeAccount[]
+    /** Confere o token com o servidor antes de guardar */
+    connect(host: string, provider: ForgeProvider, token: string): ForgeAccount
+    disconnect(host: string): null
+    /** null quando o projeto não tem um servidor */
+    repository(projectId: string): ForgeRepository | null
+    overview(projectId: string): ForgeOverview
+    pull(projectId: string, number: number): ForgePullDetails
+    /** Devolve o endereço do que foi criado */
+    create(projectId: string, input: NewForgePull): string
   }
   checklists: {
     done(projectId: string | null): string[]
     save(projectId: string | null, done: string[]): null
   }
   kafka: {
-    /** Endereço salvo ou deduzido do Docker Compose */
-    brokers(projectId: string): string
-    /** Lê tópicos e grupos. Com projeto, lembra o endereço para a próxima vez */
-    connect(brokers: string, projectId: string | null): KafkaOverview
-    createTopic(brokers: string, topic: NewKafkaTopic): null
-    produce(brokers: string, message: NewKafkaMessage): null
+    /** O último usado no projeto, ou o endereço deduzido do Docker Compose */
+    source(projectId: string): KafkaSource
+    /** Lê tópicos e grupos. Com projeto, lembra a origem para a próxima vez */
+    connect(source: KafkaSource, projectId: string | null): KafkaOverview
+    createTopic(source: KafkaSource, topic: NewKafkaTopic): null
+    produce(source: KafkaSource, message: NewKafkaMessage): null
     /** Últimas mensagens de um tópico, sem alterar grupos existentes */
-    messages(brokers: string, topic: string): KafkaMessage[]
+    messages(source: KafkaSource, topic: string): KafkaMessage[]
     /** Acrescenta um broker ao arquivo do Docker Compose; devolve o nome do arquivo */
     addToCompose(projectId: string): string
   }
@@ -100,11 +207,29 @@ export interface Api {
     /** Com projeto, lembra perfil e região para a próxima vez */
     overview(settings: AwsSettings, projectId: string | null): AwsOverview
     metric(settings: AwsSettings, target: AwsMetricTarget): AwsMetric
+    /** Última hora de um grupo do CloudWatch, da linha mais nova para a mais antiga */
+    logs(settings: AwsSettings, group: string, filter: string): AwsLogLine[]
     /** Cada chamada custa US$ 0,01 na conta da pessoa */
     costs(settings: AwsSettings): CostReport
   }
+  http: {
+    collection(projectId: string | null): SavedHttpCollection
+    /** Guarda cifrado: endereços, cabeçalhos e corpos costumam ter senhas e tokens */
+    save(projectId: string | null, collection: HttpCollection): null
+    send(request: HttpRequest, variables: HttpPair[], requestId: string): HttpResponse
+  }
   ai: {
     ask(question: AiQuestion, requestId: string): AiAnswer
+  }
+  appBackup: {
+    /** Pergunta onde salvar. Sem senha, o arquivo não leva senhas nem requisições HTTP */
+    save(password: string | null): string | null
+    /** Pergunta qual arquivo importar */
+    choose(): ChosenBackup | null
+    /** O que há no arquivo escolhido, sem importar nada */
+    preview(password: string | null): BackupSummary
+    /** Junta com o que existe aqui; `replace` troca o que está nos dois lados */
+    restore(replace: boolean): null
   }
   requests: {
     cancel(requestId: string): null
@@ -117,14 +242,54 @@ export const METHODS = {
   projects: ['list', 'openFolder', 'overview', 'forget', 'reveal', 'changeFolder'],
   terminal: ['open'],
   connections: ['list', 'save', 'remove', 'test'],
-  database: ['suggest', 'schema', 'run'],
+  database: [
+    'suggest',
+    'schema',
+    'run',
+    'applyChanges',
+    'favorites',
+    'saveFavorites',
+    'backup',
+    'restore'
+  ],
   redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
-  docker: ['usage', 'report', 'execute', 'containers', 'logs', 'act', 'inventory', 'networks'],
-  architecture: ['detected', 'draft', 'saveDraft'],
+  docker: [
+    'usage',
+    'report',
+    'execute',
+    'containers',
+    'logs',
+    'act',
+    'inventory',
+    'stacks',
+    'compose',
+    'networks'
+  ],
+  architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram', 'saveCode'],
+  environments: ['read', 'addMissing'],
+  git: [
+    'status',
+    'init',
+    'diff',
+    'files',
+    'commit',
+    'branches',
+    'switchBranch',
+    'createBranch',
+    'removeBranch',
+    'log',
+    'show',
+    'sync',
+    'addRemote',
+    'clone'
+  ],
+  forge: ['accounts', 'connect', 'disconnect', 'repository', 'overview', 'pull', 'create'],
   checklists: ['done', 'save'],
-  kafka: ['brokers', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
-  aws: ['profiles', 'settings', 'overview', 'metric', 'costs'],
+  kafka: ['source', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
+  aws: ['profiles', 'settings', 'overview', 'metric', 'logs', 'costs'],
+  http: ['collection', 'save', 'send'],
   ai: ['ask'],
+  appBackup: ['save', 'choose', 'preview', 'restore'],
   requests: ['cancel']
 } as const satisfies { [G in keyof Api]: Names<Api[G]> }
 

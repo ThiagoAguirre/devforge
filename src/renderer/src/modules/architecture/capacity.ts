@@ -1,21 +1,7 @@
-import type { ArchitectureGraph, NodeKind } from '../../../../shared/architecture'
+import type { ArchitectureGraph, GraphNode, NodeKind } from '../../../../shared/architecture'
+import { SERVICES } from './services'
 
 export const volumes = [10, 100, 1000, 10000]
-export const products: [NodeKind, string][] = [
-  ['external', 'Amazon CloudFront'],
-  ['external', 'API Gateway'],
-  ['external', 'AWS ALB'],
-  ['service', 'Amazon EC2'],
-  ['service', 'ECS Fargate'],
-  ['service', 'AWS Lambda'],
-  ['database', 'Amazon RDS'],
-  ['database', 'Amazon Aurora'],
-  ['database', 'DynamoDB'],
-  ['cache', 'ElastiCache'],
-  ['queue', 'Amazon SQS'],
-  ['queue', 'Amazon SNS'],
-  ['external', 'Amazon S3']
-]
 // Hipóteses para explorar o modelo, sem relação com cotas de uma conta AWS.
 const examples: Record<NodeKind, number> = {
   client: 1,
@@ -26,7 +12,15 @@ const examples: Record<NodeKind, number> = {
   database: 200,
   queue: 1000
 }
-export function defaults(graph: ArchitectureGraph) {
+export interface Settings {
+  entry: string
+  perMinute: number
+  /** Operações por segundo de cada serviço */
+  capacity: number[]
+  /** Chamadas por requisição em cada ligação */
+  calls: number[]
+}
+export function defaults(graph: ArchitectureGraph): Settings {
   return {
     entry:
       graph.nodes.find((n) => n.kind === 'client')?.id ??
@@ -37,8 +31,30 @@ export function defaults(graph: ArchitectureGraph) {
     calls: graph.edges.map<number>((e) => (e.label === 'falhas' ? 0 : 1))
   }
 }
-export type Settings = ReturnType<typeof defaults>
-export function simulate(graph: ArchitectureGraph, s: Settings) {
+
+export interface Row {
+  i: number
+  demand: number
+  ratio: number
+}
+interface Scenario<R> {
+  users: number
+  rate: number
+  rows: R[]
+  peak: R
+}
+interface Failure {
+  error: string
+  scenarios?: undefined
+}
+interface Success<S> {
+  error?: undefined
+  scenarios: S[]
+  ignored: GraphNode[]
+  /** Usuários ativos até o primeiro serviço saturar */
+  limit: number
+}
+export function simulate(graph: ArchitectureGraph, s: Settings): Failure | Success<Scenario<Row>> {
   const { nodes, edges } = graph
   const index = new Map(nodes.map((n, i) => [n.id, i]))
   const start = index.get(s.entry)
@@ -104,7 +120,18 @@ export function simulate(graph: ArchitectureGraph, s: Settings) {
 }
 
 // Recursos por operação e capacidade total do serviço.
-export function profile(kind: NodeKind) {
+export interface Profile {
+  ops: number
+  cores: number
+  cpuMs: number
+  ram: number
+  base: number
+  mb: number
+  ms: number
+  fixed: number
+  million: number
+}
+export function profile(kind: NodeKind): Profile {
   const compute = kind === 'service' || kind === 'module' || kind === 'database'
   return {
     ops: examples[kind],
@@ -118,8 +145,17 @@ export function profile(kind: NodeKind) {
     million: compute ? 0 : 1
   }
 }
-export type Profile = ReturnType<typeof profile>
-export function plan(name: string, graph: ArchitectureGraph) {
+
+export interface Plan {
+  name: string
+  graph: ArchitectureGraph
+  entry: string
+  /** Na mesma ordem das ligações do desenho */
+  calls: number[]
+  /** Na mesma ordem das caixas do desenho */
+  profiles: Profile[]
+}
+export function plan(name: string, graph: ArchitectureGraph): Plan {
   const s = defaults(graph)
   return {
     name,
@@ -129,8 +165,24 @@ export function plan(name: string, graph: ArchitectureGraph) {
     profiles: graph.nodes.map((n) => profile(n.kind))
   }
 }
-export type Plan = ReturnType<typeof plan>
-export function evaluate(p: Plan, perMinute: number, hours: number) {
+
+export interface LoadRow extends Row {
+  cpu: number
+  memory: number
+  reason: 'CPU' | 'RAM' | 'Operações'
+  capacity: number
+  cost: number
+}
+export interface LoadScenario extends Scenario<LoadRow> {
+  cost: number
+  /** null quando algum serviço satura */
+  latency: number | null
+}
+export function evaluate(
+  p: Plan,
+  perMinute: number,
+  hours: number
+): Failure | Success<LoadScenario> {
   const { graph, entry, calls, profiles } = p
   if (!Number.isFinite(hours) || hours <= 0 || hours > 744)
     return { error: 'Defina entre 0 e 744 horas mensais de tráfego, acima de zero.' }
@@ -165,7 +217,7 @@ export function evaluate(p: Plan, perMinute: number, hours: number) {
   const scenarios = simulation.scenarios.map((s) => {
     let cost = fixed,
       latency = 0
-    const rows = s.rows.map((row) => {
+    const rows = s.rows.map((row): LoadRow => {
       const { i, demand, ratio } = row,
         v = profiles[i]
       const cpu = v.cores ? (demand * v.cpuMs) / 1000 / v.cores : 0
@@ -212,9 +264,9 @@ export function parseDesign(raw: string): Plan {
     edges: []
   }
   for (const label of data.services) {
-    const item = products.find((x) => x[1] === label)
+    const item = SERVICES.find((x) => x.label === label)
     if (!item) return fail()
-    graph.nodes.push({ id: String(graph.nodes.length), kind: item[0], label })
+    graph.nodes.push({ id: String(graph.nodes.length), kind: item.kind, label, service: item.id })
   }
   for (const pair of data.links) {
     if (
@@ -232,12 +284,3 @@ export function parseDesign(raw: string): Plan {
   if (!result.scenarios || result.ignored.length) fail()
   return plan('Sugestão da IA', graph)
 }
-export const icons = {
-  client: 'terminal',
-  external: 'cloud',
-  service: 'network',
-  module: 'overview',
-  queue: 'kafka',
-  database: 'database',
-  cache: 'redis'
-} as const

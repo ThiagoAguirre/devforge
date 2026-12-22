@@ -1,22 +1,26 @@
 import { matches } from '../lib/search'
 import { useCallback, useState } from 'react'
-import type { Container, ContainerAction, Operation, Report } from '@shared/docker'
+import type { Container, ContainerAction, Operation, Report, Usage } from '@shared/docker'
 import { Empty, ErrorBox } from '../components/ui'
 import { Icon } from '../components/Icon'
 import { useAction, useRemote } from '../lib/remote'
+import { TerminalView } from '../components/TerminalView'
+import { ComposeStacks } from './ComposeStacks'
 import { NetworksModule } from './NetworksModule'
 
 const sections = [
   ['Containers', 'docker'],
-  ['Imagens', 'redis'],
-  ['Volumes', 'database'],
+  ['Compose', 'architecture'],
+  ['Imagens', 'image'],
+  ['Volumes', 'volume'],
   ['Redes', 'network'],
-  ['Logs', 'terminal'],
-  ['Builds', 'architecture'],
-  ['Kubernetes', 'cloud'],
-  ['Models', 'pulse'],
-  ['MCP Toolkit', 'kafka'],
-  ['Disco', 'folder']
+  ['Logs', 'file'],
+  ['Terminal', 'terminal'],
+  ['Builds', 'tool'],
+  ['Kubernetes', 'helm'],
+  ['Models', 'chip'],
+  ['MCP Toolkit', 'plug'],
+  ['Disco', 'disk']
 ] as const
 type Section = (typeof sections)[number][0]
 const views: Partial<Record<Section, [Report, string][]>> = {
@@ -43,6 +47,7 @@ const api = window.devforge.docker
 export function DockerModule({ projectId }: { projectId: string | null }): React.JSX.Element {
   const [tab, setTab] = useState<Section>('Containers')
   const [logs, setLogs] = useState('')
+  const [terminal, setTerminal] = useState('')
   const [image, setImage] = useState('')
   const [revision, setRevision] = useState(0)
   const [message, setMessage] = useState('')
@@ -114,7 +119,15 @@ export function DockerModule({ projectId }: { projectId: string | null }): React
               setLogs(id)
               go('Logs')
             }}
+            openTerminal={(id) => {
+              setTerminal(id)
+              go('Terminal')
+            }}
           />
+        )}
+        {tab === 'Compose' && <ComposeStacks projectId={projectId} />}
+        {tab === 'Terminal' && (
+          <ContainerTerminal projectId={projectId} id={terminal} select={setTerminal} />
         )}
         {tab === 'Logs' && (
           <LogPicker
@@ -217,7 +230,7 @@ function Command({
         {title}
       </button>
       {cancel && (
-        <button type="button" onClick={cancel}>
+        <button type="button" className="text-button" onClick={cancel}>
           Cancelar
         </button>
       )}
@@ -229,7 +242,7 @@ function Reports({ options }: { options: [Report, string][] }): React.JSX.Elemen
   const [filter, setFilter] = useState('')
   return (
     <>
-      <div className="scope-tabs">
+      <div className="segments">
         {options.map(([id, label]) => (
           <button
             key={id}
@@ -328,12 +341,52 @@ function LogPicker({
     </>
   )
 }
+function ContainerTerminal({
+  projectId,
+  id,
+  select
+}: {
+  projectId: string | null
+  id: string
+  select: (id: string) => void
+}): React.JSX.Element {
+  const { data, error } = useRemote(useCallback(() => api.containers(projectId), [projectId]))
+  const running = data?.filter((c) => c.running) ?? []
+  const current = running.find((c) => c.id === id) ?? running[0]
+  if (error) return <ErrorBox>{error}</ErrorBox>
+  if (!current) {
+    return data ? (
+      <Empty title="Nenhum container rodando">Inicie um para abrir o terminal dele.</Empty>
+    ) : (
+      <p className="hint">Carregando…</p>
+    )
+  }
+  return (
+    <>
+      <div className="toolbar">
+        <select aria-label="Container" value={current.id} onChange={(e) => select(e.target.value)}>
+          {running.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <span className="hint">Os comandos rodam dentro do container.</span>
+      </div>
+      <section className="panel terminal" aria-label={`Terminal de ${current.name}`}>
+        <TerminalView key={current.id} projectId={projectId} target={`container:${current.id}`} />
+      </section>
+    </>
+  )
+}
 function Containers({
   projectId,
-  showLogs
+  showLogs,
+  openTerminal
 }: {
   projectId: string | null
   showLogs: (id: string) => void
+  openTerminal: (id: string) => void
 }): React.JSX.Element {
   const { data, error, reload, loading } = useRemote(
     useCallback(() => api.containers(projectId), [projectId]),
@@ -388,6 +441,14 @@ function Containers({
               ? (a.group ?? '~').localeCompare(b.group ?? '~')
               : 0) || a.name.localeCompare(b.name)
     )
+  // Fora da ordem por Compose, a lista fica em um bloco só, sem títulos
+  const groups: { title: string | null; items: Container[] }[] = []
+  for (const container of visible) {
+    const title = sort === 'Compose' ? container.group || 'Independentes' : null
+    const last = groups[groups.length - 1]
+    if (last?.title === title) last.items.push(container)
+    else groups.push({ title, items: [container] })
+  }
   const measured = running.filter((c) => usage.has(c.name))
   const metric = measured.length > 0
   return (
@@ -445,69 +506,97 @@ function Containers({
       {!visible.length && !error && (
         <Empty title={loading ? 'Carregando…' : 'Nenhum container encontrado'} />
       )}
-      {visible.map((c, i) => {
-        const m = c.running ? usage.get(c.name) : undefined
-        const paused = c.state === 'paused'
-        const btn = (id: ContainerAction, label: string): React.JSX.Element => (
-          <button className="button small" disabled={action.busy} onClick={() => act(c, id)}>
-            {label}
-          </button>
-        )
-        return (
-          <div key={c.id}>
-            {sort === 'Compose' && (i === 0 || visible[i - 1].group !== c.group) && (
-              <h3 className="compose-name">{c.group || 'Independentes'}</h3>
-            )}
-            <div className="engine-row">
-              <div>
-                <strong>
-                  {c.running && <i className="dot running" />}
-                  {c.name}
-                </strong>
-                <small title={c.id}>
-                  {c.image} · {c.id.slice(0, 12)}
-                </small>
-              </div>
-              <div>
-                {c.running
-                  ? 'Rodando'
-                  : paused
-                    ? 'Pausado'
-                    : c.state === 'restarting'
-                      ? 'Reiniciando'
-                      : 'Parado'}
-                <small title={c.status}>{c.ports || c.status}</small>
-              </div>
-              <div title={m ? 'Rede ↓ ↑ ' + m.net : undefined}>
-                {m ? m.cpu.toFixed(2) + '%' : '—'}
-                <small>{m?.memory ?? '—'}</small>
-              </div>
-              <div className="toolbar">
-                <button className="text-button" onClick={() => showLogs(c.id)}>
-                  Logs
-                </button>
-                {c.running ? (
-                  <>
-                    {btn('pause', 'Pausar')}
-                    {btn('restart', 'Reiniciar')}
-                    {btn('stop', 'Parar')}
-                  </>
-                ) : paused ? (
-                  btn('unpause', 'Retomar')
-                ) : (
-                  <>
-                    {btn('start', 'Iniciar')}
-                    {btn('rm', 'Remover')}
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        )
-      })}
+      {groups.map(({ title, items }) => (
+        <section key={title ?? 'todos'} className="engine-group">
+          {title && <h3>{title}</h3>}
+          {items.map((c) => (
+            <ContainerRow
+              key={c.id}
+              container={c}
+              usage={c.running ? usage.get(c.name) : undefined}
+              busy={action.busy}
+              act={(name) => void act(c, name)}
+              showLogs={() => showLogs(c.id)}
+              openTerminal={() => openTerminal(c.id)}
+            />
+          ))}
+        </section>
+      ))}
     </>
   )
 }
+
+function stateLabel({ running, state }: Container): string {
+  if (running) return 'Rodando'
+  if (state === 'paused') return 'Pausado'
+  return state === 'restarting' ? 'Reiniciando' : 'Parado'
+}
+
+interface ContainerRowProps {
+  container: Container
+  usage: Usage | undefined
+  busy: boolean
+  act: (action: ContainerAction) => void
+  showLogs: () => void
+  openTerminal: () => void
+}
+
+function ContainerRow(props: ContainerRowProps): React.JSX.Element {
+  const { container: c, usage, busy, act, showLogs, openTerminal } = props
+  const button = (id: ContainerAction, label: string): React.JSX.Element => (
+    <button className="button" disabled={busy} onClick={() => act(id)}>
+      {label}
+    </button>
+  )
+  return (
+    <div className="engine-row">
+      <div>
+        <strong title={c.name}>
+          <i className={`dot ${c.running ? 'running' : ''}`} />
+          {c.name}
+        </strong>
+        <small title={`${c.image} · ${c.id}`}>{c.image}</small>
+      </div>
+      <div>
+        <span>{stateLabel(c)}</span>
+        <small title={c.status}>{c.ports || c.status}</small>
+      </div>
+      <div title={usage ? 'Rede ↓ ↑ ' + usage.net : undefined}>
+        {usage && (
+          <>
+            <span>{usage.cpu.toFixed(2)}%</span>
+            <small>{usage.memory}</small>
+          </>
+        )}
+      </div>
+      <div className="toolbar">
+        <button className="text-button" onClick={showLogs}>
+          Logs
+        </button>
+        {c.running && (
+          <button className="text-button" onClick={openTerminal}>
+            Terminal
+          </button>
+        )}
+        {c.running ? (
+          <>
+            {button('pause', 'Pausar')}
+            {button('restart', 'Reiniciar')}
+            {button('stop', 'Parar')}
+          </>
+        ) : c.state === 'paused' ? (
+          button('unpause', 'Retomar')
+        ) : (
+          <>
+            {button('start', 'Iniciar')}
+            {button('rm', 'Remover')}
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function Logs(props: { container: Container; onClose: () => void }): React.JSX.Element {
   const [filter, setFilter] = useState('')
   const [paused, setPaused] = useState(false)

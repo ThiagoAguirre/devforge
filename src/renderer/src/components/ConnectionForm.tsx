@@ -7,9 +7,18 @@ import {
   type ConnectionInput,
   type ConnectionKind
 } from '@shared/connections'
-import { DEFAULT_PORTS, type DatabaseFields, type SslMode } from '@shared/database'
+import {
+  DEFAULT_PORTS,
+  type ConnectionSuggestion,
+  type DatabaseFields,
+  type MongoOptions,
+  type SslMode
+} from '@shared/database'
+import { PLAIN_KAFKA, type KafkaServer } from '@shared/kafka'
 import { useAction } from '../lib/remote'
+import { parseMongoUri } from '../lib/mongo-uri'
 import { AwsFieldset } from './AwsFieldset'
+import { KafkaFieldset } from './KafkaFieldset'
 import { ErrorBox } from './ui'
 
 interface ConnectionFormProps {
@@ -17,6 +26,10 @@ interface ConnectionFormProps {
   projectId: string | null
   /** Conexão a editar; null cria outra */
   connection: Connection | null
+  /** Tipo já escolhido ao criar */
+  initialKind?: ConnectionKind
+  /** Dados deduzidos do projeto, para a pessoa completar */
+  suggestion?: ConnectionSuggestion
   onSaved: (connection: Connection) => void
   onRemoved: () => void
   onClose: () => void
@@ -33,22 +46,32 @@ const BLANK_SERVER: ServerFields = {
   readOnly: true
 }
 
+const DIRECT_MONGO: MongoOptions = { srv: false, authSource: '', replicaSet: '' }
+
+const FIELD_LABEL: Record<ConnectionSuggestion['missing'][number], string> = {
+  user: 'o usuário',
+  password: 'a senha',
+  database: 'o nome do banco'
+}
+
 export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
-  const { projectId, connection, onSaved, onRemoved, onClose } = props
+  const { projectId, connection, initialKind, suggestion, onSaved, onRemoved, onClose } = props
   const dialog = useRef<HTMLDialogElement>(null)
-  const [name, setName] = useState(connection?.name ?? '')
-  const [kind, setKind] = useState<ConnectionKind>(connection?.kind ?? 'postgres')
+  const [name, setName] = useState(connection?.name ?? suggestion?.name ?? '')
+  const [kind, setKind] = useState<ConnectionKind>(
+    connection?.kind ?? suggestion?.kind ?? initialKind ?? 'postgres'
+  )
   // Cada tipo guarda os próprios campos: trocar de tipo e voltar não perde o que foi digitado
   const [server, setServer] = useState<ServerFields>(
-    connection && isDatabase(connection) ? connection : BLANK_SERVER
+    connection && isDatabase(connection) ? connection : (suggestion ?? BLANK_SERVER)
   )
-  const [brokers, setBrokers] = useState(
-    connection?.kind === 'kafka' ? connection.brokers : 'localhost:9092'
+  const [kafka, setKafka] = useState<KafkaServer>(
+    connection?.kind === 'kafka' ? connection : { ...PLAIN_KAFKA, brokers: 'localhost:9092' }
   )
   const [aws, setAws] = useState<AwsSettings>(
     connection?.kind === 'aws' ? connection : { profile: '', region: 'sa-east-1' }
   )
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState(suggestion?.password ?? '')
   const [found, setFound] = useState<string | null>(null)
   const action = useAction()
   const kinds = CONNECTION_KINDS.filter(
@@ -62,9 +85,14 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
 
   const input = (): ConnectionInput => {
     const base = { id: connection?.id, projectId, name }
-    if (kind === 'kafka') return { ...base, kind, brokers }
+    // Ao editar, campo vazio mantém a senha salva
+    const secret = connection && password === '' ? undefined : password
+    if (kind === 'kafka') {
+      const { brokers, login, user, ssl } = kafka
+      return { ...base, kind, brokers, login, user, ssl, password: secret }
+    }
     if (kind === 'aws') return { ...base, kind, profile: aws.profile, region: aws.region }
-    const { host, port, user, database, ssl, readOnly } = server
+    const { host, port, user, database, ssl, readOnly, mongo } = server
     return {
       ...base,
       kind,
@@ -74,8 +102,8 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
       database,
       ssl,
       readOnly,
-      // Ao editar, campo vazio mantém a senha salva
-      password: connection && password === '' ? undefined : password
+      password: secret,
+      ...(kind === 'mongo' && { mongo })
     }
   }
 
@@ -98,6 +126,30 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
     if (!connection || !window.confirm(`Remover a conexão "${connection.name}"?`)) return
     if (await action.run(window.devforge.connections.remove(connection.id))) onRemoved()
   }
+
+  const mongo = kind === 'mongo' ? (server.mongo ?? DIRECT_MONGO) : null
+
+  /** No MongoDB, colar o endereço inteiro preenche os outros campos. */
+  const setHost = (text: string): void => {
+    const uri = mongo && parseMongoUri(text)
+    if (!uri) return set({ host: text })
+    const { password: secret, database, ...fields } = uri
+    set({ ...fields, database: database || server.database })
+    if (secret) setPassword(secret)
+  }
+
+  const passwordField = (
+    <label className="field">
+      Senha
+      <input
+        type="password"
+        autoFocus={suggestion?.missing.includes('password')}
+        value={password}
+        placeholder={connection?.passwordSaved ? 'Manter a senha salva' : ''}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+    </label>
+  )
 
   return (
     <dialog ref={dialog} className="dialog" onClose={onClose}>
@@ -130,24 +182,21 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
           Nome
           <input
             required
-            autoFocus
+            autoFocus={!suggestion}
             maxLength={80}
             value={name}
             placeholder="Banco de dev"
             onChange={(event) => setName(event.target.value)}
           />
         </label>
+        {suggestion && suggestion.missing.length > 0 && (
+          <p className="notice">
+            O Docker Compose lê {suggestion.missing.map((field) => FIELD_LABEL[field]).join(', ')}{' '}
+            de variáveis de ambiente. Preencha para conectar.
+          </p>
+        )}
         {kind === 'kafka' && (
-          <label className="field">
-            Brokers
-            <input
-              required
-              value={brokers}
-              spellCheck={false}
-              onChange={(event) => setBrokers(event.target.value)}
-            />
-            <span>Separe vários com vírgula. Por enquanto, só Kafka sem senha.</span>
-          </label>
+          <KafkaFieldset value={kafka} onChange={setKafka} passwordField={passwordField} />
         )}
         {kind === 'aws' && (
           <>
@@ -168,17 +217,19 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
                   required
                   value={server.host}
                   spellCheck={false}
-                  onChange={(event) => set({ host: event.target.value })}
+                  onChange={(event) => setHost(event.target.value)}
                 />
+                {mongo && <span>Pode colar o endereço completo, como o do Atlas.</span>}
               </label>
               <label className="field">
                 Porta
                 <input
-                  required
+                  required={!mongo?.srv}
+                  disabled={mongo?.srv}
                   type="number"
                   min={1}
                   max={65535}
-                  value={server.port || ''}
+                  value={mongo?.srv ? '' : server.port || ''}
                   onChange={(event) => set({ port: Number(event.target.value) })}
                 />
               </label>
@@ -190,15 +241,7 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
                   onChange={(event) => set({ user: event.target.value })}
                 />
               </label>
-              <label className="field">
-                Senha
-                <input
-                  type="password"
-                  value={password}
-                  placeholder={connection?.passwordSaved ? 'Manter a senha salva' : ''}
-                  onChange={(event) => setPassword(event.target.value)}
-                />
-              </label>
+              {passwordField}
               <label className="field">
                 Nome do banco
                 <input
@@ -219,7 +262,51 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
                   <option value="insecure">Ligado, sem verificar o certificado</option>
                 </select>
               </label>
+              {mongo && (
+                <>
+                  <label className="field">
+                    Banco de autenticação
+                    <input
+                      value={mongo.authSource}
+                      placeholder="admin"
+                      spellCheck={false}
+                      onChange={(event) =>
+                        set({ mongo: { ...mongo, authSource: event.target.value } })
+                      }
+                    />
+                  </label>
+                  {!mongo.srv && (
+                    <label className="field">
+                      Replica set
+                      <input
+                        value={mongo.replicaSet}
+                        placeholder="Nenhum"
+                        spellCheck={false}
+                        onChange={(event) =>
+                          set({ mongo: { ...mongo, replicaSet: event.target.value } })
+                        }
+                      />
+                    </label>
+                  )}
+                </>
+              )}
             </div>
+            {mongo && (
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={mongo.srv}
+                  onChange={({ target }) =>
+                    set({
+                      mongo: { ...mongo, srv: target.checked },
+                      // O Atlas só aceita conexão criptografada
+                      ...(target.checked && server.ssl === 'off' && { ssl: 'verify' })
+                    })
+                  }
+                />
+                MongoDB Atlas ou outro endereço mongodb+srv
+              </label>
+            )}
             <label className="check">
               <input
                 type="checkbox"

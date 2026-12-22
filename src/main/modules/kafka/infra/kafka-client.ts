@@ -2,6 +2,7 @@ import { Admin, Consumer, Producer, stringSerializers, type BaseOptions } from '
 import type {
   KafkaMessage,
   KafkaOverview,
+  KafkaServer,
   NewKafkaMessage,
   NewKafkaTopic
 } from '../../../../shared/kafka'
@@ -13,15 +14,17 @@ const MAX_VALUE = 5000
 /** Bit que marca registros internos do Kafka, como o fim de uma transação */
 const CONTROL_BATCH = 0b100000
 
-export const splitBrokers = (address: string): string[] =>
-  address.split(',').map((item) => item.trim())
+export type KafkaAccess = KafkaServer & { password: string }
 
-const options = (brokers: string[]): BaseOptions => ({
+const options = ({ brokers, login, user, password, ssl }: KafkaAccess): BaseOptions => ({
   clientId: 'devforge',
-  bootstrapBrokers: brokers,
+  bootstrapBrokers: brokers.split(',').map((item) => item.trim()),
   connectTimeout: 5000,
   timeout: 8000,
-  retries: 1
+  retries: 1,
+  // tlsServerName: sem o nome do servidor, serviços na nuvem não sabem qual certificado mandar
+  ...(ssl !== 'off' && { tls: { rejectUnauthorized: ssl === 'verify' }, tlsServerName: true }),
+  ...(login !== 'none' && { sasl: { mechanism: login, username: user, password } })
 })
 
 /** O cliente agrupa os erros; o motivo real costuma estar no mais interno. */
@@ -36,8 +39,22 @@ function explain(error: unknown): UserError {
   }
   visit(error)
   const all = messages.join('\n')
+  if (/PLT_KFK_AUTHENTICATION|SASL|authentication failed/i.test(all)) {
+    return new UserError('O Kafka recusou o acesso. Confira o usuário, a senha e o tipo de login.')
+  }
+  if (/certificate|self.signed|altnames/i.test(all)) {
+    return new UserError(
+      'O certificado do Kafka não é reconhecido. Em desenvolvimento, use TLS sem verificar o certificado.'
+    )
+  }
+  if (/wrong version number|EPROTO/i.test(all)) {
+    return new UserError('Este broker não usa TLS nessa porta. Desligue o TLS ou troque a porta.')
+  }
   if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|connection to .* (failed|timed out)/i.test(all)) {
-    return new UserError('Não consegui falar com o Kafka. O broker está rodando nesse endereço?')
+    return new UserError('Não consegui falar com o Kafka. Confira o endereço, a porta e o TLS.')
+  }
+  if (/connection closed/i.test(all)) {
+    return new UserError('O Kafka fechou a conexão. Ele pode exigir senha ou TLS nessa porta.')
   }
   if (/already exists/i.test(all)) return new UserError('Já existe um tópico com esse nome.')
   return new UserError(`O Kafka devolveu um erro: ${messages.at(-1)?.trim() ?? 'sem descrição'}`)
@@ -56,27 +73,27 @@ async function using<C extends { close(): Promise<void> }, T>(
   }
 }
 
-const reader = (brokers: string[]): Consumer =>
+const reader = (access: KafkaAccess): Consumer =>
   // O cliente exige um nome de grupo, mas nada aqui entra em um grupo de verdade
-  new Consumer({ ...options(brokers), groupId: 'devforge', autocommit: false })
+  new Consumer({ ...options(access), groupId: 'devforge', autocommit: false })
 
 const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n)
 
 async function readOffsets(
-  brokers: string[],
+  access: KafkaAccess,
   topics: string[]
 ): Promise<{ first: Map<string, bigint[]>; end: Map<string, bigint[]> }> {
   if (topics.length === 0) return { first: new Map(), end: new Map() }
-  return using(reader(brokers), async (consumer) => ({
+  return using(reader(access), async (consumer) => ({
     first: await consumer.listOffsets({ topics, timestamp: -2n }),
     end: await consumer.listOffsets({ topics, timestamp: -1n })
   }))
 }
 
-export async function readOverview(brokers: string[]): Promise<KafkaOverview> {
-  return using(new Admin(options(brokers)), async (admin) => {
+export async function readOverview(access: KafkaAccess): Promise<KafkaOverview> {
+  return using(new Admin(options(access)), async (admin) => {
     const names = (await admin.listTopics({ includeInternals: false })).sort()
-    const { first, end } = await readOffsets(brokers, names)
+    const { first, end } = await readOffsets(access, names)
     const metadata = await admin.metadata({ topics: names })
 
     // Alguns servidores restringem os grupos; os tópicos continuam úteis sem eles
@@ -111,14 +128,14 @@ export async function readOverview(brokers: string[]): Promise<KafkaOverview> {
   })
 }
 
-export async function createTopic(brokers: string[], topic: NewKafkaTopic): Promise<void> {
-  await using(new Admin(options(brokers)), (admin) =>
+export async function createTopic(access: KafkaAccess, topic: NewKafkaTopic): Promise<void> {
+  await using(new Admin(options(access)), (admin) =>
     admin.createTopics({ topics: [topic.name], partitions: topic.partitions, replicas: 1 })
   )
 }
 
-export async function produce(brokers: string[], message: NewKafkaMessage): Promise<void> {
-  const producer = new Producer({ ...options(brokers), serializers: stringSerializers })
+export async function produce(access: KafkaAccess, message: NewKafkaMessage): Promise<void> {
+  const producer = new Producer({ ...options(access), serializers: stringSerializers })
   await using(producer, (client) =>
     client.send({
       messages: [
@@ -184,9 +201,9 @@ async function readPartition(
   return messages
 }
 
-export async function lastMessages(brokers: string[], topic: string): Promise<KafkaMessage[]> {
-  const { first, end } = await readOffsets(brokers, [topic])
-  return using(reader(brokers), async (consumer) => {
+export async function lastMessages(access: KafkaAccess, topic: string): Promise<KafkaMessage[]> {
+  const { first, end } = await readOffsets(access, [topic])
+  return using(reader(access), async (consumer) => {
     const metadata = (await consumer.metadata({ topics: [topic] })).topics.get(topic)
     if (!metadata) throw new UserError('Esse tópico não existe mais.')
     const messages: KafkaMessage[] = []

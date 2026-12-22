@@ -1,0 +1,81 @@
+/*
+ * Todas as cores, espaços e cantos do app. As telas usam só estas variáveis:
+ * para mudar um tema, mude aqui, e nunca repita uma cor em outro arquivo.
+ */
+:root {
+  --title: 'Space Grotesk', sans-serif;
+  --mono: 'JetBrains Mono', monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-s: 6px;
+  --radius: 8px;
+  --radius-l: 12px;
+
+  --control: 36px;
+}
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Do fundo para a frente */
+  --bg: #0e0f13;
+  --panel: #17181d;
+  --raised: #22242b;
+  --field: #101115;
+  --overlay: rgb(0 0 0 / 0.65);
+
+  --text: #f4f4f6;
+  --muted: #a9abb6;
+  --line: #2a2c34;
+  --line-strong: #41444f;
+
+  --red: #d7182a;
+  --red-hover: #b81424;
+  --red-soft: #3a1a22;
+  --red-line: #6e2833;
+  --red-text: #ff8794;
+  --on-red: #ffffff;
+  --ok: #3cc08e;
+  --shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+
+  --edge: #858996;
+  --canvas: #111217;
+  --canvas-dot: #32343d;
+  --selection: rgb(215 24 42 / 0.38);
+  --terminal: #0a0a0c;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f6f6f8;
+  --panel: #ffffff;
+  --raised: #eeeff3;
+  --field: #ffffff;
+  --overlay: rgb(24 25 29 / 0.4);
+
+  --text: #18191d;
+  --muted: #565963;
+  --line: #e0e1e7;
+  --line-strong: #c3c6cf;
+
+  --red: #d20d27;
+  --red-hover: #ab0a1f;
+  --red-soft: #fdeaec;
+  --red-line: #f0b9c1;
+  --red-text: #b01027;
+  --ok: #14804f;
+  --shadow: 0 6px 20px rgb(24 25 29 / 0.09);
+
+  --edge: #6b6f7c;
+  --canvas: #fbfbfc;
+  --canvas-dot: #cfd1d9;
+  --selection: rgb(210 13 39 / 0.18);
+}

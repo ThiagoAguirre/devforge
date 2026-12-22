@@ -1,216 +1,568 @@
+/* Simulador AWS */
 .aws-lab {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding-bottom: 36px;
-  font-size: 14px;
-  --paper: #15161a;
-  --quiet: #212228;
-  --hot: #ff8c9b;
-  --ok: #38af86;
-}
-[data-theme='light'] .aws-lab {
-  --paper: white;
-  --quiet: #f3f4f7;
-  --hot: #b81029;
-  --ok: #12865e;
-}
-.aws-lab :is(article, details, .lab-intro > div, .aws-board aside) {
-  min-width: 0;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 18px;
-}
-.aws-lab :is(article, .lab-intro > div) {
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: 14px;
-  align-items: stretch;
 }
+
+.lab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.lab-bar .lab-slot {
+  flex: 1 1 200px;
+  flex-direction: row;
+  align-items: center;
+  font-weight: 700;
+}
+
+.lab-entry {
+  max-width: 340px;
+}
+
+.aws-lab :is(article, details) {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+.aws-lab article {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .aws-lab h2 {
-  font: 700 21px var(--title);
   overflow-wrap: anywhere;
 }
-.aws-lab h3 {
-  margin: 4px 0;
-  font-size: 15px;
-}
+
 .aws-lab summary {
   cursor: pointer;
   font-weight: 600;
 }
+
 .aws-lab details[open] summary {
   margin-bottom: 14px;
 }
-.aws-lab label,
-.aws-board aside {
+
+.aws-lab details p + p {
+  margin-top: var(--space-2);
+}
+
+.aws-lab label {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  font-size: 13px;
-  min-width: 0;
-}
-.aws-lab label {
-  color: var(--muted);
-}
-.aws-lab :is(input, textarea, select) {
-  background: var(--paper);
-  color: var(--text);
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 9px 11px;
-  width: 100%;
-  font:
-    14px Inter,
-    sans-serif;
-}
-.aws-lab textarea {
-  resize: vertical;
-  min-height: 80px;
-  line-height: 1.5;
-}
-.aws-lab .toolbar select {
-  width: auto;
-  max-width: 100%;
-}
-.lab-heading,
-.lab-tabs,
-.lab-links > div {
-  display: flex;
   gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.lab-links > div label {
-  flex: 1;
-}
-.lab-heading {
-  justify-content: space-between;
-}
-.lab-heading small {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--hot);
-}
-.lab-tabs {
-  background: var(--quiet);
-  border-radius: 10px;
-  padding: 4px;
-}
-.lab-tabs button,
-.aws-board aside button {
-  padding: 9px 12px;
-  border-radius: 7px;
+  min-width: 0;
   font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
-.lab-tabs button[aria-pressed='true'] {
-  background: var(--paper);
-  box-shadow: 0 1px 5px #0002;
-  color: var(--hot);
-  font-weight: 600;
+
+.aws-lab :is(input, select) {
+  height: var(--control);
+  min-width: 0;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font-size: 14px;
 }
+
+.aws-lab label > :is(input, select) {
+  width: 100%;
+}
+
 .lab-results,
-.lab-intro,
 .lab-links,
-.lab-inputs,
-.aws-board {
+.lab-inputs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
+
 .lab-inputs {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.lab-model {
-  display: grid;
+
+.lab-links > div {
+  display: flex;
+  align-items: flex-end;
   gap: 6px;
-  text-align: left;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
 }
-.lab-model:hover {
-  border-color: var(--red);
+
+.lab-links label {
+  flex: 1;
 }
-.aws-lab small:not(.lab-heading small) {
+
+.aws-lab small {
   font-size: 13px;
   color: var(--muted);
 }
-.aws-board {
-  grid-template-columns: 198px minmax(0, 1fr);
-}
-.aws-board aside {
-  max-height: 480px;
-  overflow: auto;
-  padding: 12px;
-}
-.aws-board aside button {
-  display: flex;
-  align-items: center;
-  text-align: left;
-  gap: 9px;
-  padding: 7px;
-  cursor: grab;
-}
-.aws-board svg:not(.react-flow__edges) {
-  flex: none;
-}
-.aws-board aside button:hover,
-.lab-results tr.chosen {
-  background: var(--red-soft);
-}
-.aws-board .toolbar {
-  grid-column: 1/-1;
-}
-.aws-map .diagram {
-  height: 480px;
-}
-.aws-map .box small svg,
-.aws-board aside svg,
-.lab-results .over {
-  color: var(--hot);
-}
+
+/* Comparação */
 .lab-results article {
-  overflow: auto;
+  overflow-x: auto;
 }
+
 .lab-results table {
   width: 100%;
-  font: 12px/1.5 var(--mono);
-  border-collapse: collapse;
+  font-size: 12px;
 }
+
 .lab-results :is(th, td) {
-  padding: 7px 4px;
+  padding: 7px 8px;
   white-space: normal;
   text-align: right;
 }
+
+.lab-results th {
+  background: none;
+}
+
 .lab-results :is(th, td):first-child {
   text-align: left;
 }
+
+.lab-results tr.chosen {
+  background: var(--red-soft);
+}
+
+.lab-results .over {
+  color: var(--red-text);
+}
+
 .lab-row {
   overflow-wrap: anywhere;
 }
+
 .lab-row progress {
   display: block;
   width: 100%;
   height: 9px;
-  accent-color: var(--ok);
   margin: 6px 0;
+  accent-color: var(--ok);
 }
+
 .lab-row progress[value='1'] {
   accent-color: var(--red);
 }
+
 .lab-results .notice {
   margin-top: auto;
+  background: var(--bg);
   font-size: 13px;
 }
-@media (max-width: 1160px) {
-  .lab-results,
-  .lab-intro {
+
+@media (max-width: 1100px) {
+  .lab-results {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .lab-inputs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* Lista de diagramas */
+.type-cards,
+.diagram-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-4);
+}
+
+.type-cards .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+}
+
+.type-cards .card:hover,
+.diagram-cards .card:hover {
+  border-color: var(--red);
+}
+
+.type-cards svg {
+  color: var(--red-text);
+}
+
+.type-cards span {
+  color: var(--muted);
+}
+
+.diagram-cards .card {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.diagram-open {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0 0 var(--space-3);
+  text-align: left;
+}
+
+.diagram-open > :is(strong, span) {
+  padding: 0 14px;
+}
+
+.diagram-open strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  border-radius: var(--radius);
+  background: var(--panel);
+  opacity: 0;
+}
+
+.card:is(:hover, :focus-within) .card-actions {
+  opacity: 1;
+}
+
+.thumb {
+  display: block;
+  width: 100%;
+  height: 150px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.empty-thumb {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.thumb :is(rect, ellipse) {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+  stroke-width: 3;
+}
+
+.thumb ellipse {
+  stroke: var(--red-text);
+}
+
+.thumb .group {
+  fill: none;
+  stroke: var(--edge);
+}
+
+.thumb line {
+  stroke: var(--edge);
+  stroke-width: 3;
+}
+
+.thumb path {
+  fill: none;
+  stroke: var(--red-text);
+  stroke-width: 2;
+}
+
+/* Criar diagrama: escolhas à esquerda, prévia à direita */
+.new-diagram {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.new-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.new-form .menu {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.new-form .menu strong {
+  font-weight: 600;
+}
+
+.source-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.source-buttons button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.source-buttons button:hover {
+  background: var(--raised);
+}
+
+.source-buttons [aria-pressed='true'] {
+  color: var(--red-text);
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+.new-form .code {
+  font: 12px/1.5 var(--mono);
+}
+
+.blank-preview {
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  border-style: dashed;
+  text-align: center;
+}
+
+/* Editor: paleta, desenho e propriedades */
+.editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toolbar .diagram-name {
+  flex: 0 1 240px;
+  font-weight: 600;
+}
+
+.editor > .toolbar select {
+  width: 118px;
+}
+
+.aws-lab > .button {
+  align-self: flex-start;
+}
+
+.editor-area {
+  flex: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr) 252px;
+  gap: var(--space-3);
+  min-height: 460px;
+}
+
+/* As colunas rolam por dentro e nunca aumentam a altura do desenho */
+.palette,
+.properties {
+  height: 0;
+  min-height: 100%;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+.palette {
+  padding: 10px;
+}
+
+.palette > input {
+  width: 100%;
+  height: var(--control);
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.palette summary {
+  padding: 10px 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.palette button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: grab;
+}
+
+.palette button:hover {
+  background: var(--raised);
+}
+
+.palette .hint {
+  padding: var(--space-3) 6px;
+}
+
+.item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--red-text);
+}
+
+.diagram-drop {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.board-tip {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+.properties {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 14px;
+}
+
+.properties > * {
+  flex: none;
+}
+
+.properties h3 {
+  overflow-wrap: anywhere;
+}
+
+.properties .button {
+  align-self: flex-start;
+}
+
+.issues {
+  display: grid;
+  gap: 6px;
+}
+
+.issues button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--red-line);
+  border-radius: var(--radius);
+  background: var(--red-soft);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.served {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.served .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.align-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, var(--control));
+  gap: 4px;
+}
+
+@media (max-width: 1100px) {
+  .editor-area {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  /* Em janela estreita, aparecem sobre o desenho só quando há algo escolhido */
+  .properties {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 230px;
+    height: auto;
+    min-height: 0;
+    max-height: calc(100% - 16px);
+    box-shadow: var(--shadow);
+  }
+
+  .properties.idle:not(:has(.issues li)) {
+    display: none;
+  }
+
+  .new-diagram {
+    grid-template-columns: 270px minmax(0, 1fr);
+  }
+}
+
+/* Código gerado a partir do desenho */
+.code-dialog {
+  width: min(860px, calc(100vw - 48px));
+}
+
+.code-preview {
+  flex: 1 1 340px;
+  min-height: 160px;
+  max-height: 46vh;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  font: 12.5px/1.6 var(--mono);
+}
+
+.code-dialog h3 {
+  margin: 0 0 6px;
+}
+
+.code-dialog ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  list-style: disc;
 }
