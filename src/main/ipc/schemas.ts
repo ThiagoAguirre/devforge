@@ -58,6 +58,34 @@ export const queryRun = z.tuple([
   uuid
 ])
 
+const cellText = z.string().max(5_000_000).nullable()
+const rowValues = z.record(z.string().max(200), cellText)
+
+export const rowChanges = z.tuple([
+  uuid,
+  z.object({ schema: z.string().max(200), name: z.string().min(1).max(200) }),
+  z
+    .array(
+      z.discriminatedUnion('type', [
+        z.object({ type: z.literal('insert'), values: rowValues }),
+        z.object({ type: z.literal('update'), key: rowValues, values: rowValues }),
+        z.object({ type: z.literal('delete'), key: rowValues })
+      ])
+    )
+    .min(1)
+    .max(2000)
+])
+
+export const favorites = z
+  .array(
+    z.object({
+      id: uuid,
+      name: z.string().trim().min(1, 'Dê um nome à consulta.').max(80),
+      text: z.string().max(500_000)
+    })
+  )
+  .max(300)
+
 // Nunca começa com "-", para não ser lido pelo Docker como uma opção
 export const containerId = z.string().regex(/^[a-zA-Z0-9][\w.-]*$/)
 

@@ -1,7 +1,8 @@
-import type { QueryResult, SchemaTable } from '../../../../shared/database'
+import type { QueryResult, RowChange, SchemaTable } from '../../../../shared/database'
 import type { DatabaseId } from '../../../../shared/types'
 import { UserError } from '../../../core/errors'
 import type { Credentials, DatabaseDriver } from '../domain/driver'
+import { changeStatement } from '../domain/row-changes'
 import { mongoDriver } from '../infra/mongo-driver'
 import { mysqlDriver } from '../infra/mysql-driver'
 import { postgresDriver } from '../infra/postgres-driver'
@@ -57,6 +58,21 @@ export class DatabaseService {
 
   schema(credentials: Credentials): Promise<SchemaTable[]> {
     return orExplain(DRIVERS[credentials.kind].schema(credentials))
+  }
+
+  async applyChanges(
+    credentials: Credentials,
+    table: { schema: string; name: string },
+    changes: RowChange[]
+  ): Promise<void> {
+    const { kind, readOnly } = credentials
+    if (readOnly) throw new UserError('Esta conexão é somente leitura.')
+    const driver = DRIVERS[kind]
+    if (kind === 'mongo' || !driver.apply) {
+      throw new UserError('No MongoDB o DevForge só lê os dados.')
+    }
+    const statements = changes.map((change) => changeStatement(kind, table, change))
+    await orExplain(driver.apply(credentials, statements))
   }
 
   async run(credentials: Credentials, text: string, signal: AbortSignal): Promise<QueryResult> {

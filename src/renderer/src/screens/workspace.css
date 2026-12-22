@@ -810,3 +810,87 @@
 .http-bad {
   color: var(--red-text);
 }
+
+/* Edição na tabela */
+td.editable {
+  cursor: cell;
+}
+
+td.changed,
+tr.added td {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+tr.removed td:not(:last-child) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+td.editing {
+  overflow: visible;
+  padding: 2px 6px;
+}
+
+td.editing textarea {
+  min-width: 180px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  vertical-align: middle;
+}
+
+/* Diagrama das tabelas */
+.db-map {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.db-map .diagram {
+  min-height: 420px;
+}
+
+.db-table {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.db-table strong {
+  display: block;
+  padding: 0 10px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+  font-size: 13px;
+  line-height: 33px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-table div:not(.react-flow__handle) {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 10px;
+}
+
+.db-table :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-table :is(small, em) {
+  color: var(--muted);
+}
+
+.db-table em {
+  padding: 0 10px;
+}

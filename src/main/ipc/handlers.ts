@@ -1,7 +1,14 @@
 import { mkdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  shell,
+  type OpenDialogOptions,
+  type SaveDialogOptions
+} from 'electron'
 import type { Handlers } from '../../shared/api'
 import type { AwsSettings } from '../../shared/aws'
 import { PLAIN_KAFKA, type KafkaSource } from '../../shared/kafka'
@@ -19,6 +26,7 @@ import { readMetric } from '../modules/aws/infra/aws-metrics'
 import type { ConnectionService } from '../modules/connections/application/connection-service'
 import type { DatabaseService } from '../modules/database/application/database-service'
 import type { Credentials } from '../modules/database/domain/driver'
+import { BACKUP_EXTENSION, backupDatabase, restoreDatabase } from '../modules/database/infra/backup'
 import { suggestConnection } from '../modules/database/domain/suggest-connection'
 import { readComposeFile } from '../modules/docker/infra/compose-reader'
 import { actOnStack, listStacks } from '../modules/docker/infra/compose-stacks'
@@ -46,13 +54,23 @@ export interface Services {
 
 const DEFAULT_AWS: AwsSettings = { profile: '', region: 'sa-east-1' }
 
-async function pickFolder(title: string): Promise<string | null> {
-  const options: OpenDialogOptions = { title, properties: ['openDirectory', 'createDirectory'] }
+async function pickOpenFile(options: OpenDialogOptions): Promise<string | null> {
   const window = BrowserWindow.getFocusedWindow()
   const result = window
     ? await dialog.showOpenDialog(window, options)
     : await dialog.showOpenDialog(options)
   return result.canceled ? null : result.filePaths[0]
+}
+
+const pickFolder = (title: string): Promise<string | null> =>
+  pickOpenFile({ title, properties: ['openDirectory', 'createDirectory'] })
+
+async function pickSaveFile(options: SaveDialogOptions): Promise<string | null> {
+  const window = BrowserWindow.getFocusedWindow()
+  const result = window
+    ? await dialog.showSaveDialog(window, options)
+    : await dialog.showSaveDialog(options)
+  return result.canceled ? null : result.filePath
 }
 
 async function emptyFolder(): Promise<string> {
@@ -87,6 +105,8 @@ export function createHandlers(services: Services): Handlers {
     if ('connectionId' in source) return connections.kafka(source.connectionId)
     return { ...PLAIN_KAFKA, brokers: source.brokers, password: '' }
   }
+  const connectionScope = (id: unknown): string =>
+    `connection:${connections.get(schemas.uuid.parse(id)).id}`
   const databaseOf = (id: unknown): Credentials => {
     const { connection, password } = connections.database(schemas.uuid.parse(id))
     return { ...connection, password }
@@ -106,8 +126,10 @@ export function createHandlers(services: Services): Handlers {
       },
       forget: (id) => {
         const found = project(id)
+        const own = connections.list().filter((item) => item.projectId === found.id)
         terminals.closeProject(found.id)
         projects.forget(found.id)
+        for (const connection of own) settings.clear(`connection:${connection.id}`)
         settings.clear(found.id)
         httpStore.forget(found.id)
         return null
@@ -150,6 +172,7 @@ export function createHandlers(services: Services): Handlers {
         return connections.save(connection)
       },
       remove: (id) => {
+        settings.clear(connectionScope(id))
         connections.remove(schemas.uuid.parse(id))
         return null
       },
@@ -168,6 +191,45 @@ export function createHandlers(services: Services): Handlers {
       run: (...args) => {
         const [id, text, requestId] = schemas.queryRun.parse(args)
         return requests.run(requestId, (signal) => databases.run(databaseOf(id), text, signal))
+      },
+      applyChanges: async (...args) => {
+        const [id, table, changes] = schemas.rowChanges.parse(args)
+        await databases.applyChanges(databaseOf(id), table, changes)
+        return null
+      },
+      favorites: (id) => settings.get(connectionScope(id), 'favorites') ?? [],
+      saveFavorites: (id, favorites) => {
+        settings.set(connectionScope(id), 'favorites', schemas.favorites.parse(favorites))
+        return null
+      },
+      backup: async (id, requestId) => {
+        const credentials = databaseOf(id)
+        const extension = BACKUP_EXTENSION[credentials.kind]
+        const day = new Date().toLocaleDateString('sv-SE')
+        const file = await pickSaveFile({
+          title: 'Salvar o backup do banco',
+          defaultPath: `${credentials.database || credentials.name}-${day}.${extension}`.replace(
+            /[\\/:*?"<>|]/g,
+            '-'
+          )
+        })
+        if (!file) return null
+        await requests.run(schemas.uuid.parse(requestId), (signal) =>
+          backupDatabase(credentials, file, signal)
+        )
+        return file
+      },
+      restore: async (id, requestId) => {
+        const credentials = databaseOf(id)
+        const file = await pickOpenFile({
+          title: `Restaurar em ${credentials.name}`,
+          filters: [{ name: 'Backup', extensions: [BACKUP_EXTENSION[credentials.kind]] }]
+        })
+        if (!file) return null
+        await requests.run(schemas.uuid.parse(requestId), (signal) =>
+          restoreDatabase(credentials, file, signal)
+        )
+        return file
       }
     },
     redis: {

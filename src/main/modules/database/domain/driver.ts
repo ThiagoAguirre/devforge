@@ -1,4 +1,11 @@
-import type { DatabaseFields, QueryResult, SchemaTable } from '../../../../shared/database'
+import type {
+  ForeignKey,
+  DatabaseFields,
+  QueryResult,
+  SchemaTable
+} from '../../../../shared/database'
+
+import type { Statement } from './row-changes'
 
 export type Credentials = DatabaseFields & { password: string }
 
@@ -6,6 +13,8 @@ export interface DatabaseDriver {
   /** Conecta e devolve a versão do servidor */
   version(credentials: Credentials): Promise<string>
   schema(credentials: Credentials): Promise<SchemaTable[]>
+  /** Tudo ou nada: cada comando precisa alcançar exatamente uma linha. Ausente no MongoDB. */
+  apply?(credentials: Credentials, statements: Statement[]): Promise<void>
   /** Roda um único comando. Com `readOnly`, o próprio servidor recusa alterações. */
   run(
     credentials: Credentials,
@@ -52,11 +61,41 @@ export function groupColumns(rows: ColumnRow[]): SchemaTable[] {
         schema: row.schema,
         name: row.table,
         type: row.view ? 'view' : 'table',
-        columns: []
+        columns: [],
+        foreignKeys: []
       }
       tables.set(key, table)
     }
     table.columns.push({ name: row.column, type: row.type, primaryKey: row.pk })
   }
   return [...tables.values()]
+}
+
+interface ForeignKeyRow {
+  constraint: string
+  schema: string
+  table: string
+  column: string
+  targetSchema: string
+  targetTable: string
+  targetColumn: string
+}
+
+/** Acrescenta as chaves estrangeiras. Uma chave de várias colunas vem em várias linhas. */
+export function withForeignKeys(tables: SchemaTable[], rows: ForeignKeyRow[]): SchemaTable[] {
+  const found = new Map<string, ForeignKey>()
+  for (const row of rows) {
+    const id = JSON.stringify([row.schema, row.table, row.constraint])
+    let key = found.get(id)
+    if (!key) {
+      key = { columns: [], schema: row.targetSchema, table: row.targetTable, references: [] }
+      found.set(id, key)
+      tables
+        .find((table) => table.schema === row.schema && table.name === row.table)
+        ?.foreignKeys.push(key)
+    }
+    key.columns.push(row.column)
+    key.references.push(row.targetColumn)
+  }
+  return tables
 }

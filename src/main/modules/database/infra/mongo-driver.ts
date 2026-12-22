@@ -76,7 +76,8 @@ export const mongoDriver: DatabaseDriver = {
               name: field,
               type,
               primaryKey: field === '_id'
-            }))
+            })),
+            foreignKeys: []
           }
         })
       )

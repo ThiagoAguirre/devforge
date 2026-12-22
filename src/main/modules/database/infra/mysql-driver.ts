@@ -7,8 +7,10 @@ import {
   tlsOptions,
   toCell,
   type Credentials,
+  withForeignKeys,
   type DatabaseDriver
 } from '../domain/driver'
+import { lostRow } from '../domain/row-changes'
 
 const SCHEMA_SQL = `
   SELECT c.TABLE_SCHEMA AS \`schema\`, c.TABLE_NAME AS \`table\`, t.TABLE_TYPE <> 'BASE TABLE' AS \`view\`,
@@ -18,6 +20,14 @@ const SCHEMA_SQL = `
   WHERE c.TABLE_SCHEMA NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')
     AND (? = '' OR c.TABLE_SCHEMA = ?)
   ORDER BY c.TABLE_SCHEMA, c.TABLE_NAME, c.ORDINAL_POSITION`
+
+const FOREIGN_KEYS_SQL = `
+  SELECT CONSTRAINT_NAME AS \`constraint\`, TABLE_SCHEMA AS \`schema\`, TABLE_NAME AS \`table\`,
+         COLUMN_NAME AS \`column\`, REFERENCED_TABLE_SCHEMA AS targetSchema,
+         REFERENCED_TABLE_NAME AS targetTable, REFERENCED_COLUMN_NAME AS targetColumn
+  FROM information_schema.KEY_COLUMN_USAGE
+  WHERE REFERENCED_TABLE_NAME IS NOT NULL AND (? = '' OR TABLE_SCHEMA = ?)
+  ORDER BY TABLE_SCHEMA, TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
 /** Conjunto de caracteres que o MySQL usa para dados binários */
@@ -87,7 +97,30 @@ export const mysqlDriver: DatabaseDriver = {
         c.database,
         c.database
       ])
-      return groupColumns(rows.map((r) => ({ ...r, view: Boolean(r.view), pk: Boolean(r.pk) })))
+      const tables = groupColumns(
+        rows.map((r) => ({ ...r, view: Boolean(r.view), pk: Boolean(r.pk) }))
+      )
+      const keys = await query<Parameters<typeof withForeignKeys>[1]>(
+        connection,
+        FOREIGN_KEYS_SQL,
+        [c.database, c.database]
+      )
+      return withForeignKeys(tables, keys)
+    } finally {
+      connection.destroy()
+    }
+  },
+
+  async apply(c, statements) {
+    const connection = await connect(c)
+    try {
+      // Se algo falhar, fechar a conexão sem COMMIT desfaz tudo
+      await query(connection, 'START TRANSACTION')
+      for (const { sql, values } of statements) {
+        const result = await query<ResultSetHeader>(connection, sql, values)
+        if (result.affectedRows !== 1) throw lostRow()
+      }
+      await query(connection, 'COMMIT')
     } finally {
       connection.destroy()
     }

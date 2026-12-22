@@ -1,9 +1,6 @@
 import type { SchemaTable } from '../../../shared/database'
+import { quoteName, tableName } from '../../../shared/sql'
 import type { DatabaseId } from '../../../shared/types'
-
-function quote(name: string, kind: DatabaseId): string {
-  return kind === 'mysql' ? `\`${name.replaceAll('`', '``')}\`` : `"${name.replaceAll('"', '""')}"`
-}
 
 /** Consulta que mostra as primeiras linhas de uma tabela. */
 export function browseQuery(
@@ -15,13 +12,10 @@ export function browseQuery(
   if (kind === 'mongo') {
     return JSON.stringify({ collection: table.name, filter: {} }, null, 2)
   }
-  const name = [table.schema, table.name]
-    .filter(Boolean)
-    .map((part) => quote(part, kind))
-    .join('.')
+  const name = tableName(table, kind)
   const order = table.columns
     .filter((c) => c.primaryKey)
-    .map((c) => quote(c.name, kind))
+    .map((c) => quoteName(c.name, kind))
     .join(', ')
   return (
     'SELECT *\nFROM ' +

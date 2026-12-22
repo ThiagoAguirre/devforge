@@ -11,7 +11,13 @@ import type {
 } from './aws'
 import type { Connection, ConnectionInput } from './connections'
 import type { Diagram } from './diagram'
-import type { ConnectionSuggestion, QueryResult, SchemaTable } from './database'
+import type {
+  ConnectionSuggestion,
+  FavoriteQuery,
+  QueryResult,
+  RowChange,
+  SchemaTable
+} from './database'
 import type {
   ComposeAction,
   ComposeStack,
@@ -79,6 +85,18 @@ export interface Api {
     suggest(projectId: string): ConnectionSuggestion | null
     schema(connectionId: string): SchemaTable[]
     run(connectionId: string, text: string, requestId: string): QueryResult
+    /** Salva as alterações feitas na tabela, todas ou nenhuma */
+    applyChanges(
+      connectionId: string,
+      table: { schema: string; name: string },
+      changes: RowChange[]
+    ): null
+    favorites(connectionId: string): FavoriteQuery[]
+    saveFavorites(connectionId: string, favorites: FavoriteQuery[]): null
+    /** Pergunta onde salvar; devolve o arquivo, ou null se a pessoa cancelar */
+    backup(connectionId: string, requestId: string): string | null
+    /** Pergunta qual arquivo e troca o conteúdo do banco pelo dele */
+    restore(connectionId: string, requestId: string): string | null
   }
   redis: {
     profiles(projectId: string | null): RedisProfile[]
@@ -155,7 +173,16 @@ export const METHODS = {
   projects: ['list', 'openFolder', 'overview', 'forget', 'reveal', 'changeFolder'],
   terminal: ['open'],
   connections: ['list', 'save', 'remove', 'test'],
-  database: ['suggest', 'schema', 'run'],
+  database: [
+    'suggest',
+    'schema',
+    'run',
+    'applyChanges',
+    'favorites',
+    'saveFavorites',
+    'backup',
+    'restore'
+  ],
   redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
   docker: [
     'usage',
