@@ -12,24 +12,22 @@ import { DatabaseModule } from '../modules/database/DatabaseModule'
 import { RedisModule } from '../modules/RedisModule'
 import { DockerModule } from '../modules/DockerModule'
 import { KafkaModule } from '../modules/kafka/KafkaModule'
-import { NetworksModule } from '../modules/NetworksModule'
 import { Overview } from '../modules/Overview'
 import { TerminalPanel } from '../modules/TerminalPanel'
 
 const REFRESH_MS = 5000
 
 const MODULES = [
-  { id: 'overview', label: 'Visão geral', icon: 'overview' },
-  { id: 'terminal', label: 'Terminal', icon: 'terminal' },
-  { id: 'database', label: 'Banco de dados', icon: 'database' },
-  { id: 'redis', label: 'Redis', icon: 'redis' },
-  { id: 'docker', label: 'Docker', icon: 'docker' },
-  { id: 'networks', label: 'Redes', icon: 'network' },
-  { id: 'architecture', label: 'Arquitetura', icon: 'architecture' },
-  { id: 'concepts', label: 'Conceitos', icon: 'book' },
-  { id: 'kafka', label: 'Kafka', icon: 'kafka' },
-  { id: 'aws', label: 'AWS', icon: 'cloud' }
-] as const satisfies { id: string; label: string; icon: IconName }[]
+  { id: 'overview', label: 'Visão geral', icon: 'overview', group: 'Projeto' },
+  { id: 'terminal', label: 'Terminal', icon: 'terminal', group: 'Projeto' },
+  { id: 'database', label: 'Banco de dados', icon: 'database', group: 'Dados' },
+  { id: 'redis', label: 'Redis', icon: 'redis', group: 'Dados' },
+  { id: 'kafka', label: 'Kafka', icon: 'kafka', group: 'Dados' },
+  { id: 'docker', label: 'Docker', icon: 'docker', group: 'Infraestrutura' },
+  { id: 'aws', label: 'AWS', icon: 'cloud', group: 'Infraestrutura' },
+  { id: 'architecture', label: 'Arquitetura', icon: 'architecture', group: 'Arquitetura' },
+  { id: 'concepts', label: 'Conceitos', icon: 'book', group: 'Aprender' }
+] as const satisfies { id: string; label: string; icon: IconName; group: string }[]
 
 type ModuleId = (typeof MODULES)[number]['id']
 
@@ -115,7 +113,6 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
               <div className="module">
                 {active === 'redis' && <RedisModule projectId={projectId} />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
-                {active === 'networks' && <NetworksModule projectId={projectId} />}
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}
                 {active === 'concepts' && <ConceptsModule projectId={projectId} />}
                 {active === 'kafka' && <KafkaModule projectId={projectId} />}

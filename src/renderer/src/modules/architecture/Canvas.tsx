@@ -1,50 +1,129 @@
-import { useState } from 'react'
-import { type ReactFlowInstance, type Edge } from '@xyflow/react'
-import { ServiceIcon } from './ServiceIcon'
-import { toFlow, type DiagramNode } from '../../lib/flow'
+import { useRef, useState, type ReactNode } from 'react'
+import type { NodeChangeset } from '@xyflow/react'
+import { Icon } from '../../components/Icon'
+import { edgeId, freeSpot, toFlow, type DiagramFlow, type DiagramNode } from '../../lib/flow'
+import { useHistory } from '../../lib/history'
+import { profile, type Plan } from './capacity'
 import { Diagram } from './Diagram'
-import { products, profile, type Plan } from './capacity'
+import { HistoryButtons } from './HistoryButtons'
+import { ServiceIcon } from './ServiceIcon'
+import { serviceOf, SERVICES, type AwsService } from './services'
 
-export function Canvas({
-  plan: p,
-  change
-}: {
+const MAX_NODES = 80
+
+interface CanvasProps {
   plan: Plan
   change: (plan: Plan) => void
-}): React.JSX.Element {
-  const [flow, setFlow] = useState<ReactFlowInstance<DiagramNode, Edge> | null>(null)
-  const [filter, setFilter] = useState('')
+  /** Botões da tela, no fim da barra */
+  actions: ReactNode
+}
+
+/**
+ * O plano guarda o desenho. Aqui ficam só a seleção e a posição durante o arraste;
+ * o que a pessoa conclui volta para o plano e entra no desfazer.
+ */
+export function Canvas({ plan: p, change, actions }: CanvasProps): React.JSX.Element {
   const { nodes, edges } = p.graph
-  const add = (index: number, pos?: { x: number; y: number }): void => {
-    const item = products[index]
-    if (!item || nodes.length >= 80) return
-    const [kind, label] = item
-    const position = pos ?? { x: 0, y: Math.max(0, ...nodes.map((n) => n.position?.y ?? 0)) + 120 }
-    const node = { id: crypto.randomUUID(), kind, label, position }
-    change({
-      ...p,
+  const [flow, setFlow] = useState<DiagramFlow | null>(null)
+  const [filter, setFilter] = useState('')
+  const map = useRef<HTMLDivElement>(null)
+  const [shown, setShown] = useState<DiagramNode[]>(() => toFlow(p.graph).nodes)
+  const [selectedEdges, setSelectedEdges] = useState<string[]>([])
+  const [seen, setSeen] = useState(p.graph)
+  if (seen !== p.graph) {
+    setSeen(p.graph)
+    // Mantém seleção e medidas das caixas que continuam no desenho
+    setShown((current) => {
+      const before = new Map(current.map((node) => [node.id, node]))
+      return toFlow(p.graph).nodes.map((node) => ({ ...before.get(node.id), ...node }))
+    })
+  }
+  const drawnEdges = toFlow(p.graph).edges.map((edge) => ({
+    ...edge,
+    selected: selectedEdges.includes(edge.id)
+  }))
+  const history = useHistory(p, (old) => change({ ...old, name: p.name }))
+  const edit = (next: Partial<Plan>, tag?: string): void => {
+    history.record(tag)
+    change({ ...p, ...next })
+  }
+
+  const add = (item: AwsService, position?: { x: number; y: number }): void => {
+    if (nodes.length >= MAX_NODES || !flow || !map.current) return
+    const { kind, label, id: service } = item
+    const place = position ?? freeSpot(flow, map.current.getBoundingClientRect(), shown)
+    const node = { id: crypto.randomUUID(), kind, label, service, position: place }
+    edit({
       graph: { nodes: [...nodes, node], edges },
       profiles: [...p.profiles, profile(kind)]
     })
   }
-  const remove = (id: string): void => {
-    const keep = edges.map((e) => e.from !== id && e.to !== id)
-    change({
-      ...p,
-      graph: { nodes: nodes.filter((n) => n.id !== id), edges: edges.filter((_, i) => keep[i]) },
-      profiles: p.profiles.filter((_, i) => nodes[i].id !== id),
+
+  const remove = (goneNodes: string[], goneEdges: string[]): void => {
+    // A entrada recebe a carga do simulador e não pode sair
+    const gone = new Set(goneNodes.filter((id) => id !== p.entry))
+    const keep = edges.map(
+      ({ from, to }) => !gone.has(from) && !gone.has(to) && !goneEdges.includes(edgeId(from, to))
+    )
+    if (gone.size === 0 && keep.every(Boolean)) return
+    edit({
+      graph: {
+        nodes: nodes.filter((node) => !gone.has(node.id)),
+        edges: edges.filter((_, i) => keep[i])
+      },
+      profiles: p.profiles.filter((_, i) => !gone.has(nodes[i].id)),
       calls: p.calls.filter((_, i) => keep[i])
     })
   }
+
   const connect = (from: string, to: string): void => {
     if (!from || !to || from === to || edges.some((e) => e.from === from && e.to === to)) return
-    change({ ...p, graph: { nodes, edges: [...edges, { from, to }] }, calls: [...p.calls, 1] })
+    edit({ graph: { nodes, edges: [...edges, { from, to }] }, calls: [...p.calls, 1] })
   }
-  const drawing = toFlow(p.graph)
+
+  const rename = (id: string, label: string): void =>
+    edit(
+      {
+        graph: {
+          edges,
+          nodes: nodes.map((node) =>
+            // Guarda o serviço antes de trocar o nome, para o ícone não mudar
+            node.id === id ? { ...node, label, service: serviceOf(node)?.id } : node
+          )
+        }
+      },
+      'nome:' + id
+    )
+
+  const onNodesChange = (changes: NodeChangeset<DiagramNode>): void => {
+    setShown((current) => changes.applyTo(current))
+    // Fim do arraste ou movimento com as setas do teclado
+    const moved = new Map(
+      changes
+        .getByType('position')
+        .filter((item) => !item.dragging && item.position)
+        .map((item) => [item.id, item.position!])
+    )
+    const position = (node: (typeof nodes)[number]): { x: number; y: number } | undefined =>
+      moved.get(node.id) ?? shown.find((item) => item.id === node.id)?.position
+    const changed = nodes.some((node) => {
+      const [to, from] = [moved.get(node.id), node.position]
+      return to && (to.x !== from?.x || to.y !== from?.y)
+    })
+    if (!changed) return
+    edit(
+      { graph: { edges, nodes: nodes.map((node) => ({ ...node, position: position(node) })) } },
+      'mover'
+    )
+  }
+
+  const selected = shown.filter((node) => node.selected).map((node) => node.id)
+  const single = selected.length === 1 ? nodes.find((node) => node.id === selected[0]) : undefined
+  const removable = selected.some((id) => id !== p.entry) || selectedEdges.length > 0
+
   return (
     <div className="aws-board">
-      <aside>
-        <strong>Serviços AWS</strong>
+      <aside aria-label="Serviços AWS">
         <input
           type="search"
           aria-label="Buscar serviço"
@@ -52,72 +131,83 @@ export function Canvas({
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        {products.map(
-          ([kind, label], i) =>
-            label.toLowerCase().includes(filter.toLowerCase()) && (
+        {SERVICES.map(
+          (item) =>
+            item.label.toLowerCase().includes(filter.toLowerCase()) && (
               <button
-                key={label}
+                key={item.id}
                 draggable
-                onDragStart={(e) => e.dataTransfer.setData('application/x-devforge', String(i))}
-                onClick={() => add(i)}
+                onDragStart={(e) => e.dataTransfer.setData('application/x-devforge', item.id)}
+                onClick={() => add(item)}
               >
-                <ServiceIcon kind={kind} label={label} size={16} />
-                {label}
+                <ServiceIcon kind={item.kind} label={item.label} service={item.id} size={16} />
+                {item.label}
               </button>
             )
         )}
       </aside>
-      <div
-        className="aws-map"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault()
-          const data = e.dataTransfer.getData('application/x-devforge')
-          if (data && flow)
-            add(Number(data), flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
-        }}
-      >
-        <Diagram
-          key={JSON.stringify([nodes.map((n) => n.id), edges])}
-          defaultNodes={drawing.nodes}
-          defaultEdges={drawing.edges}
-          onInit={setFlow}
-          onNodeDragStop={(_, node, moved) => {
-            const positions = new Map([...moved, node].map((n) => [n.id, n.position]))
-            change({
-              ...p,
-              graph: {
-                edges,
-                nodes: nodes.map((n) => ({ ...n, position: positions.get(n.id) ?? n.position }))
-              }
-            })
-          }}
-          onConnect={(e) => connect(e.source, e.target)}
-          deleteKeyCode={null}
-          edgesReconnectable={false}
-        />
-      </div>
-      <div className="toolbar">
-        <span className="hint">
-          Arraste ou clique para adicionar. Ligue a base de uma caixa ao topo de outra.
-        </span>
-        <select
-          aria-label="Remover serviço"
-          value=""
-          onChange={(e) => {
-            if (confirm('Remover o serviço e suas ligações?')) remove(e.target.value)
+      <div className="aws-map">
+        <div className="toolbar">
+          <HistoryButtons {...history} />
+          <button
+            className="icon-button"
+            aria-label="Excluir seleção"
+            title="Excluir seleção (Delete)"
+            disabled={!removable}
+            onClick={() => remove(selected, selectedEdges)}
+          >
+            <Icon name="trash" size={17} />
+          </button>
+          <input
+            aria-label="Nome da caixa"
+            placeholder="Selecione uma caixa"
+            maxLength={120}
+            disabled={!single}
+            value={single?.label ?? ''}
+            onChange={(e) => single && rename(single.id, e.target.value)}
+          />
+          <div className="toolbar end">{actions}</div>
+        </div>
+        <div
+          className="diagram-drop"
+          ref={map}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault()
+            const id = e.dataTransfer.getData('application/x-devforge')
+            const item = SERVICES.find((service) => service.id === id)
+            if (item && flow) add(item, flow.screenToFlowPosition({ x: e.clientX, y: e.clientY }))
           }}
         >
-          <option value="">Remover serviço…</option>
-          {nodes.map(
-            (n, i) =>
-              n.id !== p.entry && (
-                <option key={n.id} value={n.id}>
-                  {i + 1} · {n.label}
-                </option>
-              )
-          )}
-        </select>
+          <Diagram
+            nodes={shown}
+            edges={drawnEdges}
+            onInit={setFlow}
+            onNodesChange={onNodesChange}
+            onEdgesChange={(changes) =>
+              setSelectedEdges((current) => {
+                const next = new Set(current)
+                for (const item of changes.getByType('select')) {
+                  if (item.selected) next.add(item.id)
+                  else next.delete(item.id)
+                }
+                return [...next]
+              })
+            }
+            onConnect={(e) => connect(e.source, e.target)}
+            // O plano decide o que sai: a entrada fica com suas ligações, e a carga acompanha
+            onBeforeDelete={async () => {
+              remove(selected, selectedEdges)
+              return false
+            }}
+            deleteKeyCode={['Delete', 'Backspace']}
+            edgesReconnectable={false}
+          />
+        </div>
+        <p className="hint">
+          Arraste ou clique em um serviço para adicionar. Para ligar, puxe da base de uma caixa até
+          o topo de outra.
+        </p>
       </div>
     </div>
   )

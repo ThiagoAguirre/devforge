@@ -11,4 +11,3 @@ export interface AiQuestion {
 export interface AiAnswer {
   text: string
 }
-

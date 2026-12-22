@@ -7,7 +7,12 @@ import {
   type ConnectionInput,
   type ConnectionKind
 } from '@shared/connections'
-import { DEFAULT_PORTS, type DatabaseFields, type SslMode } from '@shared/database'
+import {
+  DEFAULT_PORTS,
+  type ConnectionSuggestion,
+  type DatabaseFields,
+  type SslMode
+} from '@shared/database'
 import { useAction } from '../lib/remote'
 import { AwsFieldset } from './AwsFieldset'
 import { ErrorBox } from './ui'
@@ -17,6 +22,10 @@ interface ConnectionFormProps {
   projectId: string | null
   /** Conexão a editar; null cria outra */
   connection: Connection | null
+  /** Tipo já escolhido ao criar */
+  initialKind?: ConnectionKind
+  /** Dados deduzidos do projeto, para a pessoa completar */
+  suggestion?: ConnectionSuggestion
   onSaved: (connection: Connection) => void
   onRemoved: () => void
   onClose: () => void
@@ -33,14 +42,22 @@ const BLANK_SERVER: ServerFields = {
   readOnly: true
 }
 
+const FIELD_LABEL: Record<ConnectionSuggestion['missing'][number], string> = {
+  user: 'o usuário',
+  password: 'a senha',
+  database: 'o nome do banco'
+}
+
 export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
-  const { projectId, connection, onSaved, onRemoved, onClose } = props
+  const { projectId, connection, initialKind, suggestion, onSaved, onRemoved, onClose } = props
   const dialog = useRef<HTMLDialogElement>(null)
-  const [name, setName] = useState(connection?.name ?? '')
-  const [kind, setKind] = useState<ConnectionKind>(connection?.kind ?? 'postgres')
+  const [name, setName] = useState(connection?.name ?? suggestion?.name ?? '')
+  const [kind, setKind] = useState<ConnectionKind>(
+    connection?.kind ?? suggestion?.kind ?? initialKind ?? 'postgres'
+  )
   // Cada tipo guarda os próprios campos: trocar de tipo e voltar não perde o que foi digitado
   const [server, setServer] = useState<ServerFields>(
-    connection && isDatabase(connection) ? connection : BLANK_SERVER
+    connection && isDatabase(connection) ? connection : (suggestion ?? BLANK_SERVER)
   )
   const [brokers, setBrokers] = useState(
     connection?.kind === 'kafka' ? connection.brokers : 'localhost:9092'
@@ -48,7 +65,7 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
   const [aws, setAws] = useState<AwsSettings>(
     connection?.kind === 'aws' ? connection : { profile: '', region: 'sa-east-1' }
   )
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState(suggestion?.password ?? '')
   const [found, setFound] = useState<string | null>(null)
   const action = useAction()
   const kinds = CONNECTION_KINDS.filter(
@@ -130,13 +147,19 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
           Nome
           <input
             required
-            autoFocus
+            autoFocus={!suggestion}
             maxLength={80}
             value={name}
             placeholder="Banco de dev"
             onChange={(event) => setName(event.target.value)}
           />
         </label>
+        {suggestion && suggestion.missing.length > 0 && (
+          <p className="notice">
+            O Docker Compose lê {suggestion.missing.map((field) => FIELD_LABEL[field]).join(', ')}{' '}
+            de variáveis de ambiente. Preencha para conectar.
+          </p>
+        )}
         {kind === 'kafka' && (
           <label className="field">
             Brokers
@@ -194,6 +217,7 @@ export function ConnectionForm(props: ConnectionFormProps): React.JSX.Element {
                 Senha
                 <input
                   type="password"
+                  autoFocus={suggestion?.missing.includes('password')}
                   value={password}
                   placeholder={connection?.passwordSaved ? 'Manter a senha salva' : ''}
                   onChange={(event) => setPassword(event.target.value)}

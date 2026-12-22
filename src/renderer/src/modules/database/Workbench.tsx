@@ -92,9 +92,9 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
     if (
       kind !== 'mongo' &&
       !readOnly &&
-      isDangerous(query) &&
+      isDangerous(query, kind) &&
       !window.confirm(
-        `Este comando afeta a tabela inteira em "${connection.name}". Rodar mesmo assim?`
+        `Este comando pode apagar ou alterar a tabela inteira em "${connection.name}". Rodar mesmo assim?`
       )
     ) {
       return

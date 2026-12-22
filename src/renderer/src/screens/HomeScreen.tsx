@@ -5,18 +5,28 @@ import { ConceptsModule } from '../modules/ConceptsModule'
 import { RedisModule } from '../modules/RedisModule'
 import { DockerModule } from '../modules/DockerModule'
 import { Learn } from '../modules/kafka/Learn'
-import { NetworksModule } from '../modules/NetworksModule'
 import { Start } from './Start'
 
 const SECTIONS = [
   { id: 'start', label: 'Início', icon: 'overview', title: '' },
-  { id: 'redis', label: 'Redis', icon: 'redis', title: 'Redis' },
-  { id: 'docker', label: 'Docker', icon: 'docker', title: 'Docker deste computador' },
-  { id: 'networks', label: 'Redes', icon: 'network', title: 'Redes do Docker' },
-  { id: 'architecture', label: 'Arquiteturas', icon: 'architecture', title: 'Arquiteturas' },
-  { id: 'concepts', label: 'Conceitos', icon: 'book', title: 'Conceitos' },
-  { id: 'kafka', label: 'Aprender Kafka', icon: 'kafka', title: 'Aprender Kafka' }
-] as const satisfies { id: string; label: string; icon: IconName; title: string }[]
+  { id: 'redis', label: 'Redis', icon: 'redis', group: 'Dados', title: 'Redis' },
+  {
+    id: 'docker',
+    label: 'Docker',
+    icon: 'docker',
+    group: 'Infraestrutura',
+    title: 'Docker deste computador'
+  },
+  {
+    id: 'architecture',
+    label: 'Arquiteturas',
+    icon: 'architecture',
+    group: 'Arquitetura',
+    title: 'Arquiteturas'
+  },
+  { id: 'concepts', label: 'Conceitos', icon: 'book', group: 'Aprender', title: 'Conceitos' },
+  { id: 'kafka', label: 'Kafka', icon: 'kafka', group: 'Aprender', title: 'Aprender Kafka' }
+] as const satisfies { id: string; label: string; icon: IconName; group?: string; title: string }[]
 
 export type HomeSection = (typeof SECTIONS)[number]['id']
 
@@ -35,15 +45,11 @@ export function HomeScreen(props: HomeScreenProps): React.JSX.Element {
       <Sidebar
         label="Navegação"
         active={section}
+        onLogo={() => onSection('start')}
         items={SECTIONS.map((item) => ({ ...item, onSelect: () => onSection(item.id) }))}
       />
       {section === 'start' ? (
-        <Start
-          onConnection={onConnection}
-          onProject={onProject}
-          onDocker={() => onSection('docker')}
-          onTool={onSection}
-        />
+        <Start onConnection={onConnection} onProject={onProject} onTool={onSection} />
       ) : (
         <main className={`project ${section}`}>
           <header>
@@ -52,7 +58,6 @@ export function HomeScreen(props: HomeScreenProps): React.JSX.Element {
           <div className="module">
             {section === 'redis' && <RedisModule projectId={null} />}
             {section === 'docker' && <DockerModule projectId={null} />}
-            {section === 'networks' && <NetworksModule projectId={null} />}
             {section === 'architecture' && <ArchitectureModule projectId={null} />}
             {section === 'concepts' && <ConceptsModule projectId={null} />}
             {section === 'kafka' && <Learn />}

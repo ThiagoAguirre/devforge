@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  addEdge,
-  useEdgesState,
-  useNodesState,
-  type Edge,
-  type ReactFlowInstance
-} from '@xyflow/react'
+import { addEdge, useEdgesState, useNodesState, type Edge, type NodeChangeset } from '@xyflow/react'
 import { NODE_KINDS, type ArchitectureGraph, type NodeKind } from '@shared/architecture'
 import { ErrorBox } from '../../components/ui'
-import { toFlow, type DiagramNode } from '../../lib/flow'
+import { freeSpot, toFlow, type DiagramFlow, type DiagramNode } from '../../lib/flow'
 import { toMermaid } from '../../lib/graph'
+import { useHistory } from '../../lib/history'
 import { Diagram } from './Diagram'
+import { HistoryButtons } from './HistoryButtons'
+import { serviceOf } from './services'
 
 const SAVE_DELAY_MS = 500
 
@@ -34,7 +31,13 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(start.edges)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
-  const [flow, setFlow] = useState<ReactFlowInstance<DiagramNode, Edge> | null>(null)
+  const [flow, setFlow] = useState<DiagramFlow | null>(null)
+  const board = useRef<HTMLDivElement>(null)
+  const dragging = useRef(false)
+  const history = useHistory({ nodes, edges }, (old) => {
+    setNodes(old.nodes)
+    setEdges(old.edges)
+  })
   const selected = nodes.filter((node) => node.selected)
   const selectedEdge = edges.find((edge) => edge.selected)
 
@@ -56,27 +59,57 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
   useEffect(() => () => void save(), [save])
 
   const add = (kind: NodeKind, label: string): void => {
-    const lowest = Math.max(-80, ...nodes.map((node) => node.position.y))
+    if (!flow || !board.current) return
+    const position = freeSpot(flow, board.current.getBoundingClientRect(), nodes)
+    history.record()
     setNodes((list) => [
       ...list.map((node) => ({ ...node, selected: false })),
       {
         id: crypto.randomUUID(),
         type: 'box',
-        position: { x: 0, y: lowest + 100 },
+        position,
         data: { label, kind },
         selected: true
       }
     ])
-    // Espera a caixa nova ser desenhada para trazê-la para a vista
-    setTimeout(() => void flow?.fitView({ maxZoom: 1, padding: '36px', duration: 200 }), 50)
   }
 
-  const change = (data: Partial<DiagramNode['data']>): void =>
+  const rename = (label: string): void => {
+    history.record('nome:' + selected[0].id)
     setNodes((list) =>
-      list.map((node) => (node.selected ? { ...node, data: { ...node.data, ...data } } : node))
+      list.map((node) =>
+        // Guarda o serviço antes de trocar o nome, para o ícone não mudar
+        node.selected
+          ? { ...node, data: { ...node.data, label, service: serviceOf(node.data)?.id } }
+          : node
+      )
     )
+  }
+
+  const changeKind = (kind: NodeKind): void => {
+    history.record()
+    setNodes((list) =>
+      list.map((node) => (node.selected ? { ...node, data: { ...node.data, kind } } : node))
+    )
+  }
+
+  /** O arraste é guardado quando começa; as setas do teclado movem sem arrastar. */
+  const changeNodes = (changes: NodeChangeset<DiagramNode>): void => {
+    if (!dragging.current && changes.getByType('position').some((item) => !item.dragging)) {
+      history.record('mover')
+    }
+    onNodesChange(changes)
+  }
+  const startDrag = (): void => {
+    dragging.current = true
+    history.record()
+  }
+  const endDrag = (): void => {
+    dragging.current = false
+  }
 
   const removeSelected = (): void => {
+    history.record()
     const gone = new Set(selected.map((node) => node.id))
     setNodes((list) => list.filter((node) => !gone.has(node.id)))
     setEdges((list) =>
@@ -93,6 +126,7 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
   return (
     <>
       <div className="toolbar">
+        <HistoryButtons {...history} />
         <select
           aria-label="Adicionar caixa"
           value=""
@@ -114,12 +148,12 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
               aria-label="Nome da caixa"
               maxLength={120}
               value={selected[0].data.label}
-              onChange={(event) => change({ label: event.target.value })}
+              onChange={(event) => rename(event.target.value)}
             />
             <select
               aria-label="Tipo da caixa"
               value={selected[0].data.kind}
-              onChange={(event) => change({ kind: event.target.value as NodeKind })}
+              onChange={(event) => changeKind(event.target.value as NodeKind)}
             >
               {NODE_KINDS.map((kind) => (
                 <option key={kind.id} value={kind.id}>
@@ -141,15 +175,28 @@ export function Draft({ projectId, initial }: DraftProps): React.JSX.Element {
         )}
       </div>
       <ErrorBox>{error}</ErrorBox>
-      <Diagram
-        onInit={setFlow}
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        onConnect={(connection) => setEdges((list) => addEdge(connection, list))}
-        deleteKeyCode={['Delete', 'Backspace']}
-      />
+      <div className="diagram-drop" ref={board}>
+        <Diagram
+          onInit={setFlow}
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={changeNodes}
+          onEdgesChange={onEdgesChange}
+          onNodeDragStart={startDrag}
+          onNodeDragStop={endDrag}
+          onSelectionDragStart={startDrag}
+          onSelectionDragStop={endDrag}
+          onConnect={(connection) => {
+            history.record()
+            setEdges((list) => addEdge(connection, list))
+          }}
+          onBeforeDelete={async (gone) => {
+            if (gone.nodes.length + gone.edges.length > 0) history.record()
+            return true
+          }}
+          deleteKeyCode={['Delete', 'Backspace']}
+        />
+      </div>
       <p className="hint">
         Arraste do ponto de baixo de uma caixa até o de cima de outra para ligar as duas. Salva
         sozinho.

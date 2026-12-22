@@ -14,6 +14,8 @@ export interface GraphNode {
   id: string
   label: string
   kind: NodeKind
+  /** Serviço da AWS que a caixa representa; mantém o ícone mesmo com outro nome */
+  service?: string
   /** Posição escolhida pela pessoa; sem ela, o desenho é organizado sozinho */
   position?: { x: number; y: number }
 }
