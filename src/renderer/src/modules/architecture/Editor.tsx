@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 import { ErrorBox } from '../../components/ui'
 import { freeSpot, rectsOf, toFlow, type DiagramFlow, type FlowNode } from '../../lib/flow'
 import { isTyping, useHistory } from '../../lib/history'
+import { CodeDialog, type CodeTarget } from './CodeDialog'
 import { exportDiagram, type ExportFormat } from './export'
 import { HistoryButtons } from './HistoryButtons'
 import { arrange, type Direction } from './model/arrange'
@@ -60,6 +61,7 @@ export function Editor(props: EditorProps): React.JSX.Element {
   const [selection, setSelection] = useState<{ edges: string[] }>({ edges: [] })
   const [naming, setNaming] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null)
+  const [code, setCode] = useState<CodeTarget | null>(null)
   const board = useRef<HTMLDivElement>(null)
 
   const drawn = useMemo(() => toFlow(drawing), [drawing])
@@ -300,13 +302,23 @@ export function Editor(props: EditorProps): React.JSX.Element {
             aria-label="Exportar"
             value=""
             disabled={drawing.nodes.length === 0}
-            onChange={(event) => void runExport(event.target.value as ExportFormat)}
+            onChange={(event) => {
+              const format = event.target.value as ExportFormat | CodeTarget
+              if (format === 'compose' || format === 'terraform') setCode(format)
+              else void runExport(format)
+            }}
           >
             <option value="">Exportar</option>
             <option value="png">Imagem PNG</option>
             <option value="svg">Imagem SVG</option>
             <option value="mermaid">Arquivo Mermaid</option>
             <option value="copy-mermaid">Copiar como Mermaid</option>
+            {initial.type !== 'usecase' && (
+              <optgroup label="Código">
+                <option value="compose">Docker Compose</option>
+                <option value="terraform">Terraform (AWS)</option>
+              </optgroup>
+            )}
           </select>
           {onSimulate && (
             <button
@@ -323,6 +335,7 @@ export function Editor(props: EditorProps): React.JSX.Element {
         </div>
       </div>
       <ErrorBox>{error ?? (notice?.error && notice.text)}</ErrorBox>
+      {code && <CodeDialog diagram={diagram} target={code} onClose={() => setCode(null)} />}
       <div className="editor-area">
         <Palette type={initial.type} onAdd={add} />
         <div

@@ -11,6 +11,7 @@ import type {
 } from './aws'
 import type { Connection, ConnectionInput } from './connections'
 import type { Diagram } from './diagram'
+import type { TextFile } from './files'
 import type {
   ConnectionSuggestion,
   FavoriteQuery,
@@ -125,6 +126,8 @@ export interface Api {
     /** Cria ou substitui */
     saveDiagram(projectId: string | null, diagram: Diagram): null
     removeDiagram(projectId: string | null, diagramId: string): null
+    /** Pergunta a pasta e salva os arquivos; devolve a pasta, ou null se a pessoa cancelar */
+    saveCode(files: TextFile[]): string | null
   }
   checklists: {
     done(projectId: string | null): string[]
@@ -196,7 +199,7 @@ export const METHODS = {
     'compose',
     'networks'
   ],
-  architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram'],
+  architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram', 'saveCode'],
   checklists: ['done', 'save'],
   kafka: ['source', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
   aws: ['profiles', 'settings', 'overview', 'metric', 'logs', 'costs'],

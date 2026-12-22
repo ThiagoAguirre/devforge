@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { access, mkdir, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -72,6 +72,29 @@ async function pickSaveFile(options: SaveDialogOptions): Promise<string | null> 
     : await dialog.showSaveDialog(options)
   return result.canceled ? null : result.filePath
 }
+
+/** Pergunta no processo principal, para a tela não decidir sozinha uma troca de arquivos. */
+async function confirmed(message: string, detail: string, action: string): Promise<boolean> {
+  const options = {
+    type: 'warning' as const,
+    message,
+    detail,
+    buttons: [action, 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1
+  }
+  const window = BrowserWindow.getFocusedWindow()
+  const { response } = window
+    ? await dialog.showMessageBox(window, options)
+    : await dialog.showMessageBox(options)
+  return response === 0
+}
+
+const exists = (path: string): Promise<boolean> =>
+  access(path).then(
+    () => true,
+    () => false
+  )
 
 async function emptyFolder(): Promise<string> {
   const path = join(app.getPath('userData'), 'agente')
@@ -282,6 +305,25 @@ export function createHandlers(services: Services): Handlers {
       removeDiagram: (id, diagramId) => {
         diagrams.remove(scope(id), schemas.uuid.parse(diagramId))
         return null
+      },
+      saveCode: async (input) => {
+        const files = schemas.codeFiles.parse(input)
+        const folder = await pickFolder('Escolha onde salvar')
+        if (!folder) return null
+        const present: string[] = []
+        for (const { name } of files) if (await exists(join(folder, name))) present.push(name)
+        if (
+          present.length > 0 &&
+          !(await confirmed(
+            'Trocar os arquivos que já existem?',
+            `Nesta pasta já existe ${present.join(', ')}. O conteúdo atual será perdido.`,
+            'Trocar'
+          ))
+        ) {
+          return null
+        }
+        for (const { name, content } of files) await writeFile(join(folder, name), content)
+        return folder
       }
     },
     checklists: {

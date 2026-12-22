@@ -535,3 +535,34 @@
     grid-template-columns: 270px minmax(0, 1fr);
   }
 }
+
+/* Código gerado a partir do desenho */
+.code-dialog {
+  width: min(860px, calc(100vw - 48px));
+}
+
+.code-preview {
+  flex: 1 1 340px;
+  min-height: 160px;
+  max-height: 46vh;
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  font: 12.5px/1.6 var(--mono);
+}
+
+.code-dialog h3 {
+  margin: 0 0 6px;
+}
+
+.code-dialog ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  list-style: disc;
+}

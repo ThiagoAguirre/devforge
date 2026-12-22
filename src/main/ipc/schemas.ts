@@ -102,6 +102,17 @@ const elementId = z.string().min(1).max(200)
 const side = z.enum(['top', 'right', 'bottom', 'left']).optional()
 const longText = z.string().max(5000).optional()
 
+/** Arquivos gerados pela tela. Um nome nunca aponta para outra pasta. */
+export const codeFiles = z
+  .array(
+    z.object({
+      name: z.string().regex(/^\.?[a-z][a-z.]{0,40}$/),
+      content: z.string().max(2_000_000)
+    })
+  )
+  .min(1)
+  .max(10)
+
 export const diagram = z.object({
   id: z.uuid(),
   name: z.string().trim().min(1, 'Dê um nome ao diagrama.').max(80),
