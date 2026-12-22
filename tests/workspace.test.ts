@@ -189,7 +189,8 @@ test('Ver dados ordena pelas chaves e escapa identificadores na paginação', ()
     schema: 'public',
     name: 'order',
     type: 'table',
-    columns: ['id', 'key'].map((name) => ({ name, type: 'int', primaryKey: true }))
+    columns: ['id', 'key'].map((name) => ({ name, type: 'int', primaryKey: true })),
+    foreignKeys: []
   }
   assert.equal(
     browseQuery(table, 'postgres', 1),

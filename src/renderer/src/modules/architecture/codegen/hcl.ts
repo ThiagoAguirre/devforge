@@ -12,7 +12,7 @@ export const resource = (type: string, name: string, ...body: Item[]): Block =>
 
 /** Texto entre aspas. `${` e `%{` seriam lidos como código. */
 export const text = (value: string): string =>
-  JSON.stringify(value).replaceAll('${', '$${').replaceAll('%{', '%%{')
+  JSON.stringify(value).replace(/([$%])\{/g, (mark, symbol: string) => symbol + mark)
 
 export const list = (values: string[]): string => `[${values.join(', ')}]`
 
