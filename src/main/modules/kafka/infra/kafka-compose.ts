@@ -10,7 +10,7 @@ export const LOCAL_BROKER = 'localhost:9092'
 // Um broker só, sem senha: para desenvolver, nunca para produção. O computador usa
 // localhost:9092 e os outros containers usam kafka:29092.
 const KAFKA_SERVICE = {
-  image: 'apache/kafka:4.1.0',
+  image: 'apache/kafka:4.3.2',
   restart: 'unless-stopped',
   ports: ['127.0.0.1:9092:9092'],
   environment: {

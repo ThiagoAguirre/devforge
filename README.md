@@ -12,7 +12,7 @@ Use **Ctrl+K** para buscar projetos e conexões. Abra uma pasta pelo botão **Ab
 
 ## Rodar
 
-Precisa do Node.js 22 ou mais novo. No Linux, também de `python3`, `make` e `g++`, para compilar o terminal.
+Precisa do Node.js 22.24 ou mais novo. No Linux, também de `python3`, `make` e `g++`, para compilar o terminal.
 
 ```bash
 npm install

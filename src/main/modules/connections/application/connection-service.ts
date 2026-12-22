@@ -28,18 +28,18 @@ export class ConnectionService {
     return connection
   }
 
-  database(id: string): { connection: DatabaseConnection; password: string } {
+  async database(id: string): Promise<{ connection: DatabaseConnection; password: string }> {
     const connection = this.get(id)
     if (!isDatabase(connection)) throw new UserError('Essa conexão não é de um banco de dados.')
-    return { connection, password: this.store.password(id) }
+    return { connection, password: await this.store.password(id) }
   }
 
-  save(input: ConnectionInput): Connection {
+  async save(input: ConnectionInput): Promise<Connection> {
     if (input.id && this.get(input.id).projectId !== input.projectId) {
       throw new UserError('Essa conexão é de outro projeto.')
     }
     const id = input.id ?? randomUUID()
-    const password = isDatabase(input) ? this.passwordFor(input) : null
+    const password = isDatabase(input) ? await this.passwordFor(input) : null
     return this.store.save(id, input.projectId, fieldsOf(input), password)
   }
 
@@ -50,7 +50,7 @@ export class ConnectionService {
   /** Conecta de verdade e descreve o que encontrou. */
   async test(input: ConnectionInput): Promise<string> {
     if (isDatabase(input)) {
-      return this.databases.version({ ...input, password: this.passwordFor(input) })
+      return this.databases.version({ ...input, password: await this.passwordFor(input) })
     }
     if (input.kind === 'kafka') {
       const { topics } = await readOverview(splitBrokers(input.brokers))
@@ -59,8 +59,8 @@ export class ConnectionService {
     return `conta ${(await readAws(input)).account}`
   }
 
-  private passwordFor(input: ConnectionInput): string {
-    return input.password ?? (input.id ? this.store.password(input.id) : '')
+  private async passwordFor(input: ConnectionInput): Promise<string> {
+    return input.password ?? (input.id ? await this.store.password(input.id) : '')
   }
 }
 

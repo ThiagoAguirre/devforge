@@ -27,7 +27,7 @@ export class ConnectionStore {
     return row ? toConnection(row) : null
   }
 
-  password(id: string): string {
+  async password(id: string): Promise<string> {
     const inSession = this.sessionPasswords.get(id)
     if (inSession !== undefined) return inSession
     const sealed = this.row(id)?.password
@@ -37,33 +37,28 @@ export class ConnectionStore {
       )
     }
     try {
-      return safeStorage.decryptString(Buffer.from(sealed))
+      return (await safeStorage.decryptStringAsync(Buffer.from(sealed))).result
     } catch {
       throw new UserError('Não consegui ler a senha salva. Clique em Editar e digite de novo.')
     }
   }
 
   /** `password` é null nas conexões que não usam senha, como Kafka e AWS. */
-  save(
+  async save(
     id: string,
     projectId: string | null,
     fields: ConnectionFields,
     password: string | null
-  ): Connection {
-    const canSeal = safeStorage.isEncryptionAvailable()
+  ): Promise<Connection> {
+    const sealed = password === null ? null : await seal(password)
     this.sessionPasswords.delete(id)
-    if (password !== null && !canSeal) this.sessionPasswords.set(id, password)
+    if (password !== null && !sealed) this.sessionPasswords.set(id, password)
     this.db
       .prepare(
         `INSERT INTO connections (id, project_id, fields, password) VALUES (?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET fields = excluded.fields, password = excluded.password`
       )
-      .run(
-        id,
-        projectId,
-        JSON.stringify(fields),
-        password !== null && canSeal ? safeStorage.encryptString(password) : null
-      )
+      .run(id, projectId, JSON.stringify(fields), sealed)
     return this.find(id)!
   }
 
@@ -76,6 +71,15 @@ export class ConnectionStore {
     return this.db.prepare('SELECT * FROM connections WHERE id = ?').get(id) as unknown as
       Row | undefined
   }
+}
+
+/** Cifra a senha no cofre do sistema, ou devolve null se não houver um cofre de verdade. */
+async function seal(password: string): Promise<Buffer | null> {
+  if (!(await safeStorage.isAsyncEncryptionAvailable())) return null
+  const sealed = await safeStorage.encryptStringAsync(password)
+  // No Linux sem cofre, o Electron cifra com uma chave fixa e pública, marcada como v10
+  const fixedKey = process.platform === 'linux' && sealed.subarray(0, 3).toString() === 'v10'
+  return fixedKey ? null : sealed
 }
 
 const toConnection = (row: Row): Connection => ({

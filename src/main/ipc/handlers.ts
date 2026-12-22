@@ -74,8 +74,8 @@ export function createHandlers(services: Services): Handlers {
   const folder = (id: unknown): string | null => (id === null ? null : project(id).path)
   const brokerList = (address: unknown): string[] =>
     kafka.splitBrokers(schemas.brokers.parse(address))
-  const databaseOf = (id: unknown): Credentials => {
-    const { connection, password } = connections.database(schemas.uuid.parse(id))
+  const databaseOf = async (id: unknown): Promise<Credentials> => {
+    const { connection, password } = await connections.database(schemas.uuid.parse(id))
     return { ...connection, password }
   }
 
@@ -142,10 +142,12 @@ export function createHandlers(services: Services): Handlers {
           return null // compose com erro de sintaxe
         }
       },
-      schema: (id) => databases.schema(databaseOf(id)),
+      schema: async (id) => databases.schema(await databaseOf(id)),
       run: (...args) => {
         const [id, text, requestId] = schemas.queryRun.parse(args)
-        return requests.run(requestId, (signal) => databases.run(databaseOf(id), text, signal))
+        return requests.run(requestId, async (signal) =>
+          databases.run(await databaseOf(id), text, signal)
+        )
       }
     },
     redis: {
@@ -245,8 +247,10 @@ export function createHandlers(services: Services): Handlers {
             const prompt = chatPrompt(question, await buildOverview(found))
             return { text: await askAgent(await findAgent(), prompt, found.path, signal) }
           }
-          const { connection } = connections.database(schemas.uuid.parse(question.connectionId))
-          const tables = await databases.schema(databaseOf(connection.id))
+          const { connection } = await connections.database(
+            schemas.uuid.parse(question.connectionId)
+          )
+          const tables = await databases.schema(await databaseOf(connection.id))
           const prompt = queryPrompt(question.text, connection, tables)
           // Fora de um projeto o agente roda em uma pasta vazia: ele só precisa do pedido
           const cwd = folder(question.projectId) ?? (await emptyFolder())
