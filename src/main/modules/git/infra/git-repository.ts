@@ -9,6 +9,7 @@ import type {
   GitStatus,
   GitSync
 } from '../../../../shared/git'
+import type { FileChange } from '../../../../shared/files'
 import { UserError } from '../../../core/errors'
 import {
   BRANCH_FORMAT,
@@ -281,4 +282,35 @@ export async function clone(
   }
   await git(parent, ['clone', '--', url, name], { signal, timeout: CLONE_TIMEOUT_MS })
   return path
+}
+
+/** Arquivos da pasta que o Git conhece ou conheceria; null quando ela não é um repositório. */
+export async function listTracked(cwd: string): Promise<string[] | null> {
+  if (!(await isRepository(cwd))) return null
+  const list = async (...args: string[]): Promise<string[]> =>
+    (await git(cwd, ['ls-files', '-z', ...args])).stdout.split('\0').filter(Boolean)
+  const [files, deleted] = await Promise.all([
+    list('--cached', '--others', '--exclude-standard', '--deduplicate'),
+    list('--deleted')
+  ])
+  const gone = new Set(deleted)
+  return files.filter((path) => !gone.has(path))
+}
+
+/** O que mudou desde o último commit, com caminhos a partir de `cwd`, que pode ser uma subpasta. */
+export async function readChanges(cwd: string): Promise<Record<string, FileChange>> {
+  if (!(await isRepository(cwd))) return {}
+  const [{ files }, prefix] = await Promise.all([
+    readFiles(cwd),
+    git(cwd, ['rev-parse', '--show-prefix'])
+  ])
+  const start = prefix.stdout.replace(/\r?\n$/, '')
+  return Object.fromEntries(
+    files
+      .filter((file) => file.path.startsWith(start))
+      .map((file) => [
+        file.path.slice(start.length),
+        file.conflicted ? 'conflict' : file.untracked || file.staged === 'A' ? 'new' : 'changed'
+      ])
+  )
 }

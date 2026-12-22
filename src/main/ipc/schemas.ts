@@ -402,3 +402,18 @@ export const backupContent = z
     const known = new Set<string | null>([null, ...projects.map((project) => project.id)])
     return [...connections, ...scopes].every((item) => known.has(item.projectId))
   })
+
+/** O módulo de arquivos confere se o caminho fica dentro do projeto */
+export const filePaths = z.array(path).max(5000)
+
+export const fileDraft = z.object({
+  content: z.string().max(20_000_000, 'O arquivo ficou grande demais para salvar por aqui.'),
+  encoding: z.enum(['utf8', 'latin1']),
+  version: z.string().max(100).nullable()
+})
+
+export const textSearch = z.object({
+  text: z.string().min(1, 'Escreva o que procurar.').max(1000),
+  matchCase: z.boolean(),
+  wholeWord: z.boolean()
+})

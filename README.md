@@ -8,6 +8,7 @@ Na tela inicial, use **Abrir pasta** para acessar um projeto e **Nova conexão**
 
 - **Guia** explica cada tela. A explicação também aparece na primeira visita, e o botão **Como funciona** a traz de volta.
 - **SQL** permite filtrar o esquema, abrir abas, guardar consultas favoritas e exportar resultados em CSV ou JSON. Ao abrir uma tabela, dá para editar, acrescentar e remover linhas. Também há backup, restauração e o diagrama das tabelas. Use **Ctrl+Enter** para executar a seleção ou a consulta.
+- **Código** abre os arquivos do projeto em um editor completo, com o Monaco, o mesmo do VS Code. **Ctrl+P** abre pelo nome, **Ctrl+Shift+F** busca em tudo e **Ctrl+J** mostra o terminal. Extensões do VS Code não funcionam nele.
 - **Git** mostra o que mudou, faz commits, cuida das branches e troca commits com o servidor. Com um token, lista e abre pull requests do GitHub e merge requests do GitLab, com as verificações e as issues.
 - **Variáveis** compara os arquivos `.env` do projeto e aponta o que falta em cada um.
 - **Arquiteturas** exporta o desenho como imagem, Mermaid, Docker Compose ou Terraform.

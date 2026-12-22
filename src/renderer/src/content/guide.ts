@@ -31,6 +31,20 @@ const GROUPS = [
         where: 'project'
       },
       {
+        id: 'editor',
+        icon: 'file',
+        title: 'Código',
+        what: 'Um editor completo dentro do app, feito com a mesma peça que o VS Code usa. Mostra todos os arquivos do projeto.',
+        can: [
+          'Abrir, editar, criar, renomear e apagar arquivos.',
+          'Achar um arquivo pelo nome com Ctrl+P, ou um texto no projeto inteiro com Ctrl+Shift+F.',
+          'Ver em cores o que mudou desde o último commit.',
+          'Usar o terminal embaixo do código com Ctrl+J.'
+        ],
+        tip: 'Ctrl+S salva. Uma bolinha ao lado do nome mostra que falta salvar.',
+        where: 'project'
+      },
+      {
         id: 'terminal',
         icon: 'terminal',
         title: 'Terminal',
@@ -67,7 +81,7 @@ const GROUPS = [
           'Descobrir o que falta em produção antes de publicar.',
           'Acrescentar os nomes que faltam, sem valor.'
         ],
-        tip: 'Os valores nunca aparecem na tela. Só os nomes, e se estão preenchidos.',
+        tip: 'Os valores nunca aparecem nesta tela. Só os nomes, e se estão preenchidos.',
         where: 'project'
       }
     ]

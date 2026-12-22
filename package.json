@@ -5,7 +5,7 @@
   "main": "./out/main/index.js",
   "author": "Thiago",
   "scripts": {
-    "test": "tsc --skipLibCheck --strict --target ES2022 --module node20 --outDir out/check tests/workspace.test.ts tests/rules.test.ts tests/diagram.test.ts tests/tools.test.ts tests/code.test.ts tests/data.test.ts tests/git.test.ts && node --test out/check/tests/workspace.test.js out/check/tests/rules.test.js out/check/tests/diagram.test.js out/check/tests/tools.test.js out/check/tests/code.test.js out/check/tests/data.test.js out/check/tests/git.test.js",
+    "test": "tsc --skipLibCheck --strict --target ES2022 --module node20 --outDir out/check tests/workspace.test.ts tests/rules.test.ts tests/diagram.test.ts tests/tools.test.ts tests/code.test.ts tests/data.test.ts tests/git.test.ts tests/files.test.ts && node --test out/check/tests/workspace.test.js out/check/tests/rules.test.js out/check/tests/diagram.test.js out/check/tests/tools.test.js out/check/tests/code.test.js out/check/tests/data.test.js out/check/tests/git.test.js out/check/tests/files.test.js",
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
@@ -80,6 +80,7 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.7",
+    "monaco-editor": "^0.58.0",
     "prettier": "^3.9.10",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",

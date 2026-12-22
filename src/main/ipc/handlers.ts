@@ -39,6 +39,7 @@ import { readComposeFile } from '../modules/docker/infra/compose-reader'
 import { actOnStack, listStacks } from '../modules/docker/infra/compose-stacks'
 import * as engine from '../modules/docker/infra/docker-engine'
 import { addMissing, readEnvironments } from '../modules/environments/infra/env-reader'
+import * as files from '../modules/files/infra/project-files'
 import type { HttpStore } from '../modules/http/infra/http-store'
 import { sendHttp } from '../modules/http/infra/http-client'
 import * as kafka from '../modules/kafka/infra/kafka-client'
@@ -350,6 +351,45 @@ export function createHandlers(services: Services): Handlers {
         }
         for (const { name, content } of files) await writeFile(join(folder, name), content)
         return folder
+      }
+    },
+    files: {
+      list: (id, folders) => files.listFolders(project(id).path, schemas.filePaths.parse(folders)),
+      changes: (id) => git.readChanges(project(id).path),
+      read: (id, path) => files.readProjectFile(project(id).path, schemas.path.parse(path)),
+      versions: (id, paths) => files.readVersions(project(id).path, schemas.filePaths.parse(paths)),
+      save: (id, path, draft) =>
+        files.saveProjectFile(
+          project(id).path,
+          schemas.path.parse(path),
+          schemas.fileDraft.parse(draft)
+        ),
+      create: async (id, path, folder) => {
+        await files.createItem(
+          project(id).path,
+          schemas.path.parse(path),
+          schemas.flag.parse(folder)
+        )
+        return null
+      },
+      move: async (id, from, to) => {
+        await files.moveItem(project(id).path, schemas.path.parse(from), schemas.path.parse(to))
+        return null
+      },
+      remove: async (id, path) => {
+        const target = await files.locateItem(project(id).path, schemas.path.parse(path))
+        await shell.trashItem(target).catch(() => {
+          throw new UserError('O sistema não conseguiu mandar isso para a lixeira.')
+        })
+        return null
+      },
+      all: (id) => files.listFiles(project(id).path),
+      search: (id, search, requestId) => {
+        const root = project(id).path
+        const wanted = schemas.textSearch.parse(search)
+        return requests.run(schemas.uuid.parse(requestId), (signal) =>
+          files.searchFiles(root, wanted, signal)
+        )
       }
     },
     environments: {
