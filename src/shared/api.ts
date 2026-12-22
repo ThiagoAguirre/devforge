@@ -33,6 +33,22 @@ import type {
   DockerNetwork
 } from './docker'
 import type {
+  ForgeAccount,
+  ForgeOverview,
+  ForgeProvider,
+  ForgePullDetails,
+  ForgeRepository,
+  NewForgePull
+} from './forge'
+import type {
+  GitBranch,
+  GitCommit,
+  GitCommitDetails,
+  GitFileAction,
+  GitStatus,
+  GitSync
+} from './git'
+import type {
   HttpCollection,
   HttpPair,
   HttpRequest,
@@ -137,6 +153,38 @@ export interface Api {
     /** Acrescenta ao arquivo, sem valor, os nomes que só os outros da pasta têm */
     addMissing(projectId: string, folder: string, file: string): null
   }
+  git: {
+    /** null quando a pasta não é um repositório */
+    status(projectId: string): GitStatus | null
+    init(projectId: string): null
+    diff(projectId: string, path: string, staged: boolean): string
+    /** `discard` perde as alterações: volta ao que está preparado e apaga arquivos novos */
+    files(projectId: string, action: GitFileAction, paths: string[]): null
+    commit(projectId: string, message: string): null
+    branches(projectId: string): GitBranch[]
+    switchBranch(projectId: string, name: string): null
+    createBranch(projectId: string, name: string): null
+    removeBranch(projectId: string, name: string): null
+    log(projectId: string): GitCommit[]
+    show(projectId: string, hash: string): GitCommitDetails
+    /** Usa o login do Git que já existe no computador */
+    sync(projectId: string, action: GitSync, requestId: string): null
+    addRemote(projectId: string, url: string): null
+    /** Pergunta a pasta, baixa o repositório e cria o projeto; null se a pessoa cancelar */
+    clone(url: string, requestId: string): Project | null
+  }
+  forge: {
+    accounts(): ForgeAccount[]
+    /** Confere o token com o servidor antes de guardar */
+    connect(host: string, provider: ForgeProvider, token: string): ForgeAccount
+    disconnect(host: string): null
+    /** null quando o projeto não tem um servidor */
+    repository(projectId: string): ForgeRepository | null
+    overview(projectId: string): ForgeOverview
+    pull(projectId: string, number: number): ForgePullDetails
+    /** Devolve o endereço do que foi criado */
+    create(projectId: string, input: NewForgePull): string
+  }
   checklists: {
     done(projectId: string | null): string[]
     save(projectId: string | null, done: string[]): null
@@ -219,6 +267,23 @@ export const METHODS = {
   ],
   architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram', 'saveCode'],
   environments: ['read', 'addMissing'],
+  git: [
+    'status',
+    'init',
+    'diff',
+    'files',
+    'commit',
+    'branches',
+    'switchBranch',
+    'createBranch',
+    'removeBranch',
+    'log',
+    'show',
+    'sync',
+    'addRemote',
+    'clone'
+  ],
+  forge: ['accounts', 'connect', 'disconnect', 'repository', 'overview', 'pull', 'create'],
   checklists: ['done', 'save'],
   kafka: ['source', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
   aws: ['profiles', 'settings', 'overview', 'metric', 'logs', 'costs'],

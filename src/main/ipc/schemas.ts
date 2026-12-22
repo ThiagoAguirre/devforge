@@ -4,6 +4,7 @@ import { MIN_BACKUP_PASSWORD } from '../../shared/app-backup'
 import { NODE_KINDS } from '../../shared/architecture'
 import { GROUP_KINDS } from '../../shared/diagram'
 import { HTTP_BODIES, HTTP_METHODS } from '../../shared/http'
+import { isCloneUrl } from '../modules/git/domain/parse'
 import { KAFKA_LOGINS } from '../../shared/kafka'
 
 export const redisEndpoint = z.object({
@@ -313,6 +314,45 @@ export const dockerOperation = z.union([
     })
     .refine((o) => !!o.host === !!o.port, 'Informe as duas portas ou deixe ambas vazias')
 ])
+
+export const gitDiff = z.tuple([path.min(1), z.boolean()])
+export const gitFiles = z.tuple([
+  z.enum(['stage', 'unstage', 'discard']),
+  z.array(path.min(1)).min(1).max(50_000)
+])
+export const gitMessage = z.string().trim().min(1, 'Escreva a mensagem do commit.').max(20_000)
+export const gitBranch = z.string().trim().min(1, 'Dê um nome à branch.').max(200)
+export const gitHash = z.string().regex(/^[0-9a-f]{7,64}$/)
+export const gitSync = z.enum(['fetch', 'pull', 'push'])
+export const gitUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine(isCloneUrl, 'Cole o endereço do repositório, como https://github.com/dono/projeto.git.')
+
+const forgeHost = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9.-]*(:\d{1,5})?$/, 'Informe só o servidor, como gitlab.com.')
+export const forgeConnect = z.tuple([
+  forgeHost,
+  z.enum(['github', 'gitlab']),
+  // Um token é só letras e símbolos simples; uma quebra de linha viraria outro cabeçalho
+  z
+    .string()
+    .trim()
+    .regex(/^[\w.=+/~-]{8,1000}$/, 'Este token parece incompleto. Copie e cole de novo.')
+])
+export const forgeServer = forgeHost
+export const forgeNumber = z.int().positive()
+export const forgePull = z.object({
+  title: z.string().trim().min(1, 'Dê um título.').max(250),
+  body: z.string().max(60_000),
+  branch: z.string().min(1).max(250),
+  base: z.string().trim().min(1, 'Informe a branch de destino.').max(250),
+  draft: z.boolean()
+})
 
 export const flag = z.boolean()
 export const anyPassword = z.string().max(1000).nullable()

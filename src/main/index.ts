@@ -7,6 +7,7 @@ import { openAppDatabase } from './core/database'
 import { Requests } from './core/requests'
 import { registerIpc } from './ipc/register'
 import { AppBackup } from './modules/app-backup/application/app-backup'
+import { ForgeAccounts } from './modules/forge/application/forge-accounts'
 import { DiagramStore } from './modules/architecture/application/diagram-store'
 import { HttpStore } from './modules/http/infra/http-store'
 import { DatabaseService } from './modules/database/application/database-service'
@@ -85,6 +86,7 @@ if (!app.requestSingleInstanceLock()) {
       requests,
       settings,
       diagrams,
+      forges: new ForgeAccounts(settings),
       httpStore,
       databases,
       connections: new ConnectionService(connectionStore, databases),

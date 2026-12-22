@@ -8,6 +8,7 @@ import { describe, iconOf, kindLabelOf } from '../lib/connections'
 import { useAction, useRemote } from '../lib/remote'
 import { matches } from '../lib/search'
 import { forgetSimulator } from '../modules/architecture/storage'
+import { CloneDialog } from './CloneDialog'
 import type { HomeSection } from './HomeScreen'
 
 interface StartProps {
@@ -69,6 +70,7 @@ export function Start({
   const connections = useRemote(useCallback(() => window.devforge.connections.list(), []))
   const projects = useRemote(useCallback(() => window.devforge.projects.list(), []))
   const [editing, setEditing] = useState<Connection | ConnectionKind | null>(initialKind)
+  const [cloning, setCloning] = useState(false)
   const action = useAction()
 
   const projectName = (id: string | null): string | undefined =>
@@ -109,7 +111,7 @@ export function Start({
   const [search, setSearch] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (editing) return
+    if (editing || cloning) return
     const focusSearch = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
@@ -119,7 +121,7 @@ export function Start({
     }
     window.addEventListener('keydown', focusSearch)
     return () => window.removeEventListener('keydown', focusSearch)
-  }, [editing])
+  }, [editing, cloning])
 
   const searching = search.trim() !== ''
   const visibleProjects = projects.data?.filter(({ name, path }) => matches(search, name, path))
@@ -155,6 +157,9 @@ export function Start({
           </label>
           <button className="button small" onClick={() => setEditing('postgres')}>
             <Icon name="plus" size={16} /> Nova conexão
+          </button>
+          <button className="button small" onClick={() => setCloning(true)}>
+            <Icon name="branch" size={16} /> Clonar
           </button>
           <button className="button small primary" onClick={addProject} disabled={action.busy}>
             <Icon name="folder" size={16} /> Abrir pasta
@@ -249,6 +254,8 @@ export function Start({
           ))}
         </div>
       </section>
+
+      {cloning && <CloneDialog onProject={onProject} onClose={() => setCloning(false)} />}
 
       {editing && (
         <ConnectionForm

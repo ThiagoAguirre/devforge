@@ -40,7 +40,7 @@ const STEPS: Step[] = [
       <ul className="welcome-places">
         {place(
           'folder',
-          'Abrir pasta',
+          'Abrir pasta ou clonar',
           'Vira um projeto. O app descobre sozinho a linguagem, o banco, os containers e como rodar.'
         )}
         {place(

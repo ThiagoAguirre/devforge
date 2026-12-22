@@ -46,12 +46,17 @@ import { addKafkaToCompose, detectBroker, LOCAL_BROKER } from '../modules/kafka/
 import { buildOverview } from '../modules/projects/application/project-overview'
 import type { ProjectService } from '../modules/projects/application/project-service'
 import { detectRunCommands } from '../modules/projects/infra/run-commands'
+import type { ForgeAccounts } from '../modules/forge/application/forge-accounts'
+import { guessProvider } from '../modules/forge/domain/forge'
+import { folderOf, type RemoteAddress } from '../modules/git/domain/parse'
+import * as git from '../modules/git/infra/git-repository'
 import { HOME_SCOPE, type SettingsStore } from '../modules/settings/infra/settings-store'
 import { containerCommand, shellCommand } from '../modules/terminal/domain/commands'
 import type { TerminalManager } from '../modules/terminal/infra/terminal-manager'
 import * as schemas from './schemas'
 
 export interface Services {
+  forges: ForgeAccounts
   backup: AppBackup
   diagrams: DiagramStore
   httpStore: HttpStore
@@ -128,7 +133,7 @@ async function commandFor(path: string, target: string): Promise<string | null> 
 /** Valida cada pedido da tela e entrega ao módulo certo. */
 export function createHandlers(services: Services): Handlers {
   const { projects, terminals, requests, settings, databases, connections } = services
-  const { backup, diagrams, httpStore } = services
+  const { backup, diagrams, httpStore, forges } = services
   /** Arquivo escolhido para importar, e o conteúdo depois de aberto com a senha */
   let chosen: { file: BackupFile; content: unknown } | null = null
   const project = (id: unknown): ReturnType<ProjectService['get']> =>
@@ -141,6 +146,11 @@ export function createHandlers(services: Services): Handlers {
     const source = schemas.kafkaSource.parse(input)
     if ('connectionId' in source) return connections.kafka(source.connectionId)
     return { ...PLAIN_KAFKA, brokers: source.brokers, password: '' }
+  }
+  const remoteOf = async (id: unknown): Promise<RemoteAddress> => {
+    const remote = await git.readRemote(project(id).path)
+    if (!remote) throw new UserError('Este projeto não está em um servidor como GitHub ou GitLab.')
+    return remote
   }
   const connectionScope = (id: unknown): string =>
     `connection:${connections.get(schemas.uuid.parse(id)).id}`
@@ -345,6 +355,82 @@ export function createHandlers(services: Services): Handlers {
       addMissing: async (id, folder, file) => {
         await addMissing(project(id).path, schemas.path.parse(folder), schemas.path.parse(file))
         return null
+      }
+    },
+    git: {
+      status: (id) => git.readStatus(project(id).path),
+      init: async (id) => {
+        await git.createRepository(project(id).path)
+        return null
+      },
+      diff: (id, ...args) => git.readDiff(project(id).path, ...schemas.gitDiff.parse(args)),
+      files: async (id, ...args) => {
+        await git.changeFiles(project(id).path, ...schemas.gitFiles.parse(args))
+        return null
+      },
+      commit: async (id, message) => {
+        await git.commit(project(id).path, schemas.gitMessage.parse(message))
+        return null
+      },
+      branches: (id) => git.readBranches(project(id).path),
+      switchBranch: async (id, name) => {
+        await git.switchBranch(project(id).path, schemas.gitBranch.parse(name))
+        return null
+      },
+      createBranch: async (id, name) => {
+        await git.createBranch(project(id).path, schemas.gitBranch.parse(name))
+        return null
+      },
+      removeBranch: async (id, name) => {
+        await git.removeBranch(project(id).path, schemas.gitBranch.parse(name))
+        return null
+      },
+      log: (id) => git.readLog(project(id).path),
+      show: (id, hash) => git.readCommit(project(id).path, schemas.gitHash.parse(hash)),
+      sync: async (id, action, requestId) => {
+        await requests.run(schemas.uuid.parse(requestId), (signal) =>
+          git.sync(project(id).path, schemas.gitSync.parse(action), signal)
+        )
+        return null
+      },
+      addRemote: async (id, url) => {
+        await git.addRemote(project(id).path, schemas.gitUrl.parse(url))
+        return null
+      },
+      clone: async (input, requestId) => {
+        const url = schemas.gitUrl.parse(input)
+        const parent = await pickFolder('Escolha onde guardar o projeto')
+        if (!parent) return null
+        const path = await requests.run(schemas.uuid.parse(requestId), (signal) =>
+          git.clone(parent, folderOf(url), url, signal)
+        )
+        return projects.openFolder(path)
+      }
+    },
+    forge: {
+      accounts: () => forges.list(),
+      connect: (...args) => forges.add(...schemas.forgeConnect.parse(args)),
+      disconnect: (host) => {
+        forges.remove(schemas.forgeServer.parse(host))
+        return null
+      },
+      repository: async (id) => {
+        const remote = await git.readRemote(project(id).path)
+        if (!remote) return null
+        const account = forges.find(remote.host)
+        return { ...remote, account, provider: account?.provider ?? guessProvider(remote.host) }
+      },
+      overview: async (id) => {
+        const { host, path } = await remoteOf(id)
+        return forges.open(host).overview(path)
+      },
+      pull: async (id, number) => {
+        const { host, path } = await remoteOf(id)
+        return forges.open(host).pull(path, schemas.forgeNumber.parse(number))
+      },
+      create: async (id, input) => {
+        const { host, path } = await remoteOf(id)
+        return forges.open(host).create(path, schemas.forgePull.parse(input))
       }
     },
     checklists: {

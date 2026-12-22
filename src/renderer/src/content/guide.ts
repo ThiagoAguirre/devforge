@@ -44,6 +44,20 @@ const GROUPS = [
         where: 'project'
       },
       {
+        id: 'git',
+        icon: 'branch',
+        title: 'Git, GitHub e GitLab',
+        what: 'O Git guarda cada versão dos seus arquivos. Um commit é uma foto do projeto, e uma branch é uma linha de trabalho separada. O GitHub e o GitLab guardam essas versões na internet, para trabalhar em equipe.',
+        can: [
+          'Ver linha por linha o que mudou e fazer commits.',
+          'Criar e trocar de branch, e ver o histórico.',
+          'Baixar e enviar commits.',
+          'Abrir pull requests ou merge requests e acompanhar as verificações.'
+        ],
+        tip: 'Descartar uma alteração não tem volta, por isso o app sempre pergunta.',
+        where: 'project'
+      },
+      {
         id: 'environments',
         icon: 'key',
         title: 'Variáveis',

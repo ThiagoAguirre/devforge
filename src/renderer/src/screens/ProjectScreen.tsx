@@ -13,6 +13,7 @@ import { EnvironmentsModule } from '../modules/EnvironmentsModule'
 import { DatabaseModule } from '../modules/database/DatabaseModule'
 import { RedisModule } from '../modules/RedisModule'
 import { HttpModule } from '../modules/http/HttpModule'
+import { GitModule } from '../modules/git/GitModule'
 import { DockerModule } from '../modules/DockerModule'
 import { KafkaModule } from '../modules/kafka/KafkaModule'
 import { Overview } from '../modules/Overview'
@@ -23,6 +24,7 @@ const REFRESH_MS = 5000
 const MODULES = [
   { id: 'overview', label: 'Visão geral', icon: 'overview', group: 'Projeto' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal', group: 'Projeto' },
+  { id: 'git', label: 'Git', icon: 'branch', group: 'Projeto' },
   { id: 'environments', label: 'Variáveis', icon: 'key', group: 'Projeto' },
   { id: 'database', label: 'Banco de dados', icon: 'database', group: 'Dados' },
   { id: 'redis', label: 'Redis', icon: 'redis', group: 'Dados' },
@@ -121,6 +123,7 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
+                {active === 'git' && <GitModule projectId={projectId} />}
                 {active === 'environments' && <EnvironmentsModule projectId={projectId} />}
                 {active === 'redis' && <RedisModule projectId={projectId} />}
                 {active === 'http' && <HttpModule projectId={projectId} />}
