@@ -23,7 +23,25 @@ const MIGRATIONS = [
      key TEXT NOT NULL,
      value TEXT NOT NULL,
      PRIMARY KEY (project_id, key)
-   )`
+   )`,
+  // Conexões e preferências passam a existir também fora de um projeto
+  `CREATE TABLE connections_new (
+     id TEXT PRIMARY KEY,
+     project_id TEXT REFERENCES projects (id) ON DELETE CASCADE,
+     fields TEXT NOT NULL,
+     password BLOB
+   );
+   INSERT INTO connections_new SELECT id, project_id, fields, password FROM connections ORDER BY rowid;
+   DROP TABLE connections;
+   ALTER TABLE connections_new RENAME TO connections;
+   CREATE TABLE settings (
+     scope TEXT NOT NULL,
+     key TEXT NOT NULL,
+     value TEXT NOT NULL,
+     PRIMARY KEY (scope, key)
+   );
+   INSERT INTO settings SELECT project_id, key, value FROM project_settings;
+   DROP TABLE project_settings`
 ]
 
 export function openAppDatabase(file: string): DatabaseSync {

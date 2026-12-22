@@ -1,6 +1,6 @@
-import type { ConnectionFields, QueryResult, SchemaTable } from '../../../../shared/database'
+import type { DatabaseFields, QueryResult, SchemaTable } from '../../../../shared/database'
 
-export type Credentials = ConnectionFields & { password: string }
+export type Credentials = DatabaseFields & { password: string }
 
 export interface DatabaseDriver {
   /** Conecta e devolve a versão do servidor */
@@ -29,7 +29,7 @@ export function toCell(value: unknown): string | null {
   return text.length > MAX_CELL ? `${text.slice(0, MAX_CELL)}…` : text
 }
 
-export function tlsOptions(ssl: ConnectionFields['ssl']): { rejectUnauthorized: boolean } | null {
+export function tlsOptions(ssl: DatabaseFields['ssl']): { rejectUnauthorized: boolean } | null {
   return ssl === 'off' ? null : { rejectUnauthorized: ssl === 'verify' }
 }
 

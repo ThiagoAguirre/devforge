@@ -13,6 +13,9 @@ const MAX_VALUE = 5000
 /** Bit que marca registros internos do Kafka, como o fim de uma transação */
 const CONTROL_BATCH = 0b100000
 
+export const splitBrokers = (address: string): string[] =>
+  address.split(',').map((item) => item.trim())
+
 const options = (brokers: string[]): BaseOptions => ({
   clientId: 'devforge',
   bootstrapBrokers: brokers,

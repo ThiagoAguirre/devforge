@@ -3,7 +3,7 @@ import type { DatabaseId } from './types'
 /** 'insecure' criptografa, mas aceita qualquer certificado */
 export type SslMode = 'off' | 'verify' | 'insecure'
 
-export interface ConnectionFields {
+export interface DatabaseFields {
   name: string
   kind: DatabaseId
   host: string
@@ -14,22 +14,7 @@ export interface ConnectionFields {
   readOnly: boolean
 }
 
-export interface Connection extends ConnectionFields {
-  id: string
-  projectId: string
-  /** false quando a senha só vale até fechar o app */
-  passwordSaved: boolean
-}
-
-export interface ConnectionInput extends ConnectionFields {
-  /** Ausente ao criar */
-  id?: string
-  projectId: string
-  /** Ausente mantém a senha que já estava salva */
-  password?: string
-}
-
-export type ConnectionSuggestion = ConnectionFields & { password: string }
+export type ConnectionSuggestion = DatabaseFields & { password: string }
 
 export interface SchemaTable {
   schema: string

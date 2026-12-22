@@ -57,6 +57,10 @@ export class SqliteProjectRepository implements ProjectRepository {
       )
   }
 
+  move(id: string, path: string, name: string): void {
+    this.db.prepare('UPDATE projects SET path = ?, name = ? WHERE id = ?').run(path, name, id)
+  }
+
   touch(id: string, openedAt: string): void {
     this.db.prepare('UPDATE projects SET last_opened_at = ? WHERE id = ?').run(openedAt, id)
   }

@@ -21,16 +21,19 @@ export function Sidebar({ label, items, active, onLogo }: SidebarProps): React.J
         <button
           className="logo-button"
           onClick={onLogo}
-          aria-label="Voltar aos projetos"
-          title="Projetos"
+          aria-label="Voltar ao início"
+          title="Início"
         >
           <span className="logo" />
+          <span className="nav-label">DevForge</span>
         </button>
       ) : (
         <span className="logo-button">
           <span className="logo" />
+          <span className="nav-label">DevForge</span>
         </span>
       )}
+      <span className="nav-label nav-heading">{label}</span>
       {items.map((item) => (
         <button
           key={item.id}
@@ -41,6 +44,7 @@ export function Sidebar({ label, items, active, onLogo }: SidebarProps): React.J
           onClick={item.onSelect}
         >
           <Icon name={item.icon} />
+          <span className="nav-label">{item.label}</span>
         </button>
       ))}
     </nav>

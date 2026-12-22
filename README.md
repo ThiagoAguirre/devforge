@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os containers. Para construir projetos com um agente, instale o Claude Code (`claude`) ou o Codex (`codex`).
+O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os containers. Para usar a IA, instale o Claude Code (`claude`) ou o Codex (`codex`).
 
 ## Comandos
 
@@ -23,19 +23,13 @@ O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os cont
 | `npm run build:win`   | Gera o instalador do Windows          |
 | `npm run build:linux` | Gera o AppImage e o .deb              |
 
-## O que tem em cada projeto
+## Como o app se organiza
 
-| Módulo      | O que faz                                                                             |
-| ----------- | ------------------------------------------------------------------------------------- |
-| Visão geral | Estado do banco, containers, arquitetura e ambientes, e perguntas à IA                |
-| Terminal    | Terminal comum, Claude Code e Codex                                                   |
-| Banco       | PostgreSQL, MySQL e MongoDB: tabelas, editor de consultas e IA que escreve a consulta |
-| Docker      | Containers, logs, imagens e volumes                                                   |
-| Redes       | Quais containers estão em cada rede, com IP e portas                                  |
-| Arquitetura | Diagrama do que existe, rascunho editável e modelos prontos                           |
-| Conceitos   | Resumos e checklists, com o progresso salvo por projeto                               |
-| Kafka       | Tópicos, mensagens e atraso dos grupos, mais uma trilha com simulador                 |
-| AWS         | EC2, RDS, Lambda e S3, métricas de 24 horas e custo do mês. Só leitura                |
+**Conexões** abrem direto, sem projeto: PostgreSQL, MySQL, MongoDB, Kafka e AWS. O Docker do computador já aparece na lista.
+
+**Projetos** são pastas. Você escolhe a pasta e o app descobre o banco, os containers, a arquitetura, os ambientes e como rodar. Nada sobe sozinho: os comandos ficam prontos para clicar.
+
+A barra lateral da tela inicial também leva a Docker, Redes, Arquiteturas, Conceitos e Aprender Kafka, que funcionam sem projeto.
 
 ## Estrutura
 
@@ -44,11 +38,12 @@ src/
 ├── main/              processo principal (Node)
 │   ├── core/          banco local, erros e pedidos canceláveis
 │   ├── ipc/           valida cada pedido da tela e entrega ao módulo certo
-│   └── modules/       projects, terminal, database, docker, architecture,
-│                      kafka, aws, ai e settings
+│   └── modules/       connections, projects, terminal, database, docker,
+│                      architecture, kafka, aws, ai e settings
 ├── preload/           única ponte entre a tela e o processo principal
 ├── renderer/src/
-│   ├── screens/       telas; as de dentro do projeto ficam em screens/project
+│   ├── screens/       Início, Conexão e Projeto
+│   ├── modules/       banco, Docker, Kafka etc., usados dentro das telas
 │   ├── components/    peças reutilizadas
 │   ├── content/       textos: conceitos, modelos de arquitetura e lições de Kafka
 │   └── lib/           funções sem tela
@@ -61,7 +56,7 @@ Cada módulo separa `domain` (regras puras), `application` (casos de uso) e `inf
 
 - **A tela não acessa o computador.** Ela só usa `window.devforge`, definido em `src/shared/api.ts`. Para criar uma função nova, declare lá e o TypeScript mostra o que falta.
 - **SQLite embutido (`node:sqlite`)** em vez de `better-sqlite3`: já vem no Electron e não precisa ser compilado em cada máquina.
-- **A descrição do projeto vai para o `DEVFORGE.md`**, e o agente recebe só a ordem de ler esse arquivo. Nada digitado na tela vira linha de comando.
+- **Os comandos de "Como rodar" são textos fixos do app**, em `run-commands.ts`. Nada escrito nos arquivos do projeto vira linha de comando.
 - **Senhas de banco são cifradas pelo cofre do sistema** e nunca voltam para a tela. Sem cofre, valem só até fechar o app.
 - **Conexão somente leitura é garantida pelo banco**, com uma transação `READ ONLY` e um comando por vez.
 - **MongoDB é só leitura.** O editor recebe um JSON com `collection` e `filter`, ou `collection` e `pipeline`.

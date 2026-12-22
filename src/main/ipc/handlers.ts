@@ -1,17 +1,19 @@
-import { homedir } from 'node:os'
+import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
+import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import type { Handlers } from '../../shared/api'
 import type { ArchitectureGraph } from '../../shared/architecture'
 import type { AwsSettings } from '../../shared/aws'
 import { UserError } from '../core/errors'
 import type { Requests } from '../core/requests'
-import { detectAgents } from '../modules/ai/infra/agent-detector'
+import { findAgent } from '../modules/ai/infra/agent-detector'
 import { askAgent } from '../modules/ai/infra/agent-runner'
 import { chatPrompt, onlyCode, queryPrompt } from '../modules/ai/domain/prompt'
 import { detectGraph } from '../modules/architecture/infra/graph-builder'
 import * as aws from '../modules/aws/infra/aws-client'
+import type { ConnectionService } from '../modules/connections/application/connection-service'
 import type { DatabaseService } from '../modules/database/application/database-service'
+import type { Credentials } from '../modules/database/domain/driver'
 import { suggestConnection } from '../modules/database/domain/suggest-connection'
 import { readComposeFile } from '../modules/docker/infra/compose-reader'
 import * as engine from '../modules/docker/infra/docker-engine'
@@ -19,7 +21,8 @@ import * as kafka from '../modules/kafka/infra/kafka-client'
 import { addKafkaToCompose, detectBroker, LOCAL_BROKER } from '../modules/kafka/infra/kafka-compose'
 import { buildOverview } from '../modules/projects/application/project-overview'
 import type { ProjectService } from '../modules/projects/application/project-service'
-import type { ProjectSettings } from '../modules/settings/infra/project-settings'
+import { detectRunCommands } from '../modules/projects/infra/run-commands'
+import { HOME_SCOPE, type SettingsStore } from '../modules/settings/infra/settings-store'
 import type { TerminalManager } from '../modules/terminal/infra/terminal-manager'
 import * as schemas from './schemas'
 
@@ -27,8 +30,9 @@ export interface Services {
   projects: ProjectService
   terminals: TerminalManager
   requests: Requests
-  settings: ProjectSettings
+  settings: SettingsStore
   databases: DatabaseService
+  connections: ConnectionService
 }
 
 const DEFAULT_AWS: AwsSettings = { profile: '', region: 'sa-east-1' }
@@ -42,30 +46,43 @@ async function pickFolder(title: string): Promise<string | null> {
   return result.canceled ? null : result.filePaths[0]
 }
 
+async function emptyFolder(): Promise<string> {
+  const path = join(app.getPath('userData'), 'agente')
+  await mkdir(path, { recursive: true })
+  return path
+}
+
+/** Comando fixo de cada terminal. Para `run:`, só vale o que foi detectado na pasta agora. */
+async function commandFor(path: string, target: string): Promise<string | null> {
+  if (target === 'shell') return null
+  if (!target.startsWith('run:')) return target
+  const id = target.slice('run:'.length)
+  const found = (await detectRunCommands(path)).find((item) => item.id === id)
+  if (!found) throw new UserError('Não encontrei mais esse comando na pasta do projeto.')
+  return found.command
+}
+
 /** Valida cada pedido da tela e entrega ao módulo certo. */
 export function createHandlers(services: Services): Handlers {
-  const { projects, terminals, requests, settings, databases } = services
+  const { projects, terminals, requests, settings, databases, connections } = services
   const project = (id: unknown): ReturnType<ProjectService['get']> =>
     projects.get(schemas.projectId.parse(id))
 
-  const savedBrokers = async (id: unknown): Promise<string> => {
-    const { id: projectId, path } = project(id)
-    return (
-      settings.get<string>(projectId, 'kafka.brokers') ?? (await detectBroker(path)) ?? LOCAL_BROKER
-    )
+  /** null é a tela inicial, fora de qualquer projeto. */
+  const scope = (id: unknown): string => (id === null ? HOME_SCOPE : project(id).id)
+  const folder = (id: unknown): string | null => (id === null ? null : project(id).path)
+  const brokerList = (address: unknown): string[] =>
+    kafka.splitBrokers(schemas.brokers.parse(address))
+  const databaseOf = (id: unknown): Credentials => {
+    const { connection, password } = connections.database(schemas.uuid.parse(id))
+    return { ...connection, password }
   }
-  const brokerList = async (id: unknown): Promise<string[]> =>
-    (await savedBrokers(id)).split(',').map((item) => item.trim())
-
-  const awsSettings = (id: unknown): AwsSettings =>
-    settings.get<AwsSettings>(project(id).id, 'aws') ?? DEFAULT_AWS
 
   return {
     projects: {
       list: () => projects.list(),
-      create: (input) => projects.create(schemas.newProject.parse(input)),
       openFolder: async () => {
-        const folder = await pickFolder('Abrir pasta do projeto')
+        const folder = await pickFolder('Escolha a pasta do projeto')
         return folder ? projects.openFolder(folder) : null
       },
       overview: (id) => {
@@ -77,6 +94,7 @@ export function createHandlers(services: Services): Handlers {
         const found = project(id)
         terminals.closeProject(found.id)
         projects.forget(found.id)
+        settings.clear(found.id)
         return null
       },
       reveal: async (id) => {
@@ -84,17 +102,37 @@ export function createHandlers(services: Services): Handlers {
         if (problem) throw new UserError('Não consegui abrir a pasta do projeto.')
         return null
       },
-      pickParent: () => pickFolder('Onde salvar o projeto'),
-      defaultParent: () => join(homedir(), 'projects')
-    },
-    terminal: {
-      open: (...args) => {
-        const [id, kind, agent, restart] = schemas.terminalOpen.parse(args)
-        return terminals.open(projects.get(id), kind, agent, restart)
+      changeFolder: async (id) => {
+        const found = project(id)
+        const chosen = await pickFolder('Escolha a nova pasta do projeto')
+        if (!chosen) return null
+        const moved = await projects.changeFolder(found.id, chosen)
+        // Os terminais abertos ainda estão na pasta antiga
+        terminals.closeProject(found.id)
+        return moved
       }
     },
+    terminal: {
+      open: async (...args) => {
+        const [id, target, restart] = schemas.terminalOpen.parse(args)
+        const found = projects.get(id)
+        return terminals.open(found, target, await commandFor(found.path, target), restart)
+      }
+    },
+    connections: {
+      list: () => connections.list(),
+      save: (input) => {
+        const connection = schemas.connection.parse(input)
+        if (connection.projectId) projects.get(connection.projectId)
+        return connections.save(connection)
+      },
+      remove: (id) => {
+        connections.remove(schemas.uuid.parse(id))
+        return null
+      },
+      test: (input) => connections.test(schemas.connection.parse(input))
+    },
     database: {
-      list: (id) => databases.list(project(id).id),
       suggest: async (id) => {
         const compose = await readComposeFile(project(id).path)
         try {
@@ -103,24 +141,14 @@ export function createHandlers(services: Services): Handlers {
           return null // compose com erro de sintaxe
         }
       },
-      save: (input) => {
-        const connection = schemas.connection.parse(input)
-        projects.get(connection.projectId)
-        return databases.save(connection)
-      },
-      remove: (id) => {
-        databases.remove(schemas.uuid.parse(id))
-        return null
-      },
-      test: (input) => databases.test(schemas.connection.parse(input)),
-      schema: (id) => databases.schema(schemas.uuid.parse(id)),
+      schema: (id) => databases.schema(databaseOf(id)),
       run: (...args) => {
         const [id, text, requestId] = schemas.queryRun.parse(args)
-        return requests.run(requestId, (signal) => databases.run(id, text, signal))
+        return requests.run(requestId, (signal) => databases.run(databaseOf(id), text, signal))
       }
     },
     docker: {
-      containers: (id) => engine.listContainers(project(id).path),
+      containers: (id) => engine.listContainers(folder(id)),
       logs: (id) => engine.containerLogs(schemas.containerId.parse(id)),
       act: async (id, action) => {
         await engine.actOnContainer(
@@ -130,67 +158,74 @@ export function createHandlers(services: Services): Handlers {
         return null
       },
       inventory: () => engine.readInventory(),
-      networks: (id) => engine.listNetworks(project(id).path)
+      networks: (id) => engine.listNetworks(folder(id))
     },
     architecture: {
       detected: (id) => detectGraph(project(id).path),
       draft: (id) =>
-        settings.get<ArchitectureGraph>(project(id).id, 'draft') ?? { nodes: [], edges: [] },
+        settings.get<ArchitectureGraph>(scope(id), 'draft') ?? { nodes: [], edges: [] },
       saveDraft: (id, graph) => {
-        settings.set(project(id).id, 'draft', schemas.graph.parse(graph))
+        settings.set(scope(id), 'draft', schemas.graph.parse(graph))
         return null
       }
     },
     checklists: {
-      done: (id) => settings.get<string[]>(project(id).id, 'checklists') ?? [],
+      done: (id) => settings.get<string[]>(scope(id), 'checklists') ?? [],
       save: (id, done) => {
-        settings.set(project(id).id, 'checklists', schemas.checklist.parse(done))
+        settings.set(scope(id), 'checklists', schemas.checklist.parse(done))
         return null
       }
     },
     kafka: {
-      brokers: savedBrokers,
-      connect: async (id, address) => {
-        settings.set(project(id).id, 'kafka.brokers', schemas.brokers.parse(address))
-        return kafka.readOverview(await brokerList(id))
+      brokers: async (id) => {
+        const { id: projectId, path } = project(id)
+        const saved = settings.get<string>(projectId, 'kafka.brokers')
+        return saved ?? (await detectBroker(path)) ?? LOCAL_BROKER
       },
-      createTopic: async (id, topic) => {
-        await kafka.createTopic(await brokerList(id), schemas.newTopic.parse(topic))
+      connect: (address, id) => {
+        const brokers = brokerList(address)
+        if (id !== null) settings.set(project(id).id, 'kafka.brokers', brokers.join(','))
+        return kafka.readOverview(brokers)
+      },
+      createTopic: async (address, topic) => {
+        await kafka.createTopic(brokerList(address), schemas.newTopic.parse(topic))
         return null
       },
-      produce: async (id, message) => {
-        await kafka.produce(await brokerList(id), schemas.newMessage.parse(message))
+      produce: async (address, message) => {
+        await kafka.produce(brokerList(address), schemas.newMessage.parse(message))
         return null
       },
-      messages: async (id, topic) =>
-        kafka.lastMessages(await brokerList(id), schemas.topicName.parse(topic)),
+      messages: (address, topic) =>
+        kafka.lastMessages(brokerList(address), schemas.topicName.parse(topic)),
       addToCompose: (id) => addKafkaToCompose(project(id).path)
     },
     aws: {
       profiles: () => aws.listProfiles(),
-      settings: awsSettings,
-      overview: (id, input) => {
+      settings: (id) => settings.get<AwsSettings>(project(id).id, 'aws') ?? DEFAULT_AWS,
+      overview: (input, id) => {
         const chosen = schemas.awsSettings.parse(input)
-        settings.set(project(id).id, 'aws', chosen)
+        if (id !== null) settings.set(project(id).id, 'aws', chosen)
         return aws.readAws(chosen)
       },
-      metric: (id, target) => aws.readMetric(awsSettings(id), schemas.awsTarget.parse(target)),
-      costs: (id) => aws.readCosts(awsSettings(id))
+      metric: (input, target) =>
+        aws.readMetric(schemas.awsSettings.parse(input), schemas.awsTarget.parse(target)),
+      costs: (input) => aws.readCosts(schemas.awsSettings.parse(input))
     },
     ai: {
-      installed: () => detectAgents(),
       ask: (input, requestId) => {
         const question = schemas.question.parse(input)
-        const found = projects.get(question.projectId)
         return requests.run(schemas.uuid.parse(requestId), async (signal) => {
           if (question.mode === 'chat') {
+            const found = project(question.projectId)
             const prompt = chatPrompt(question, await buildOverview(found))
-            return { text: await askAgent(question.agent, prompt, found.path, signal) }
+            return { text: await askAgent(await findAgent(), prompt, found.path, signal) }
           }
-          const connection = databases.get(schemas.uuid.parse(question.connectionId))
-          const tables = await databases.schema(connection.id)
+          const { connection } = connections.database(schemas.uuid.parse(question.connectionId))
+          const tables = await databases.schema(databaseOf(connection.id))
           const prompt = queryPrompt(question.text, connection, tables)
-          return { text: onlyCode(await askAgent(question.agent, prompt, found.path, signal)) }
+          // Fora de um projeto o agente roda em uma pasta vazia: ele só precisa do pedido
+          const cwd = folder(question.projectId) ?? (await emptyFolder())
+          return { text: onlyCode(await askAgent(await findAgent(), prompt, cwd, signal)) }
         })
       }
     },

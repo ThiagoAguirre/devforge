@@ -1,8 +1,6 @@
-import type { AgentId } from './types'
-
 export interface AiQuestion {
-  projectId: string
-  agent: AgentId
+  /** Obrigatório no modo 'chat' */
+  projectId: string | null
   /** 'sql' pede só uma consulta, usando as tabelas da conexão */
   mode: 'chat' | 'sql'
   text: string

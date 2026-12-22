@@ -35,10 +35,11 @@ async function projectContainers(projectPath: string): Promise<Set<string>> {
   return new Set(parseJsonLines<{ Name: string }>(output).map((row) => row.Name))
 }
 
-export async function listContainers(projectPath: string): Promise<Container[]> {
+/** Sem pasta de projeto, nenhum container é marcado como do projeto. */
+export async function listContainers(projectPath: string | null): Promise<Container[]> {
   const [output, own] = await Promise.all([
     dockerOrFail(['ps', '--all', '--no-trunc', '--format', 'json']),
-    projectContainers(projectPath)
+    projectPath ? projectContainers(projectPath) : new Set<string>()
   ])
   return parseJsonLines<PsRow>(output)
     .map((row) => ({
@@ -92,7 +93,7 @@ export async function readInventory(): Promise<DockerInventory> {
   }
 }
 
-export async function listNetworks(projectPath: string): Promise<DockerNetwork[]> {
+export async function listNetworks(projectPath: string | null): Promise<DockerNetwork[]> {
   const ids = (await dockerOrFail(['network', 'ls', '--quiet'])).split(/\s+/).filter(Boolean)
   if (ids.length === 0) return []
   const [details, containers] = await Promise.all([

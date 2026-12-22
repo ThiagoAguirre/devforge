@@ -1,27 +1,17 @@
-import type { AgentId, TerminalKind } from '../../../../shared/types'
-
 export interface ShellCommand {
   file: string
   args: string[] | string
 }
 
-// Textos fixos: nada digitado pela pessoa entra na linha de comando. A descrição do
-// projeto chega ao agente pelo arquivo DEVFORGE.md. Só ASCII, por causa do cmd.exe.
-const START_PROMPT = 'Leia o arquivo DEVFORGE.md e construa o projeto descrito nele.'
-
-function commandLine(kind: TerminalKind, agent: AgentId): string | null {
-  if (kind === 'shell') return null
-  if (kind === 'compose') return 'docker compose up -d'
-  return kind === 'build' ? `${agent} "${START_PROMPT}"` : agent
-}
-
+/**
+ * Programa a abrir no terminal. `line` é um comando fixo do app, nunca texto digitado na
+ * tela; sem ele, abre só o terminal comum.
+ */
 export function shellCommand(
-  kind: TerminalKind,
-  agent: AgentId,
+  line: string | null,
   platform: NodeJS.Platform,
   env: NodeJS.ProcessEnv
 ): ShellCommand {
-  const line = commandLine(kind, agent)
   if (platform === 'win32') {
     // cmd.exe para os comandos: o PowerShell costuma bloquear os scripts .ps1 do npm
     return line

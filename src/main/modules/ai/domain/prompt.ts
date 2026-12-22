@@ -1,5 +1,6 @@
 import type { AiQuestion } from '../../../../shared/ai'
-import type { Connection, SchemaTable } from '../../../../shared/database'
+import type { DatabaseConnection } from '../../../../shared/connections'
+import type { SchemaTable } from '../../../../shared/database'
 import type { ProjectOverview } from '../../../../shared/types'
 
 const MAX_TABLES = 200
@@ -38,7 +39,11 @@ Pergunta: ${question.text}
 `
 }
 
-export function queryPrompt(text: string, connection: Connection, tables: SchemaTable[]): string {
+export function queryPrompt(
+  text: string,
+  connection: DatabaseConnection,
+  tables: SchemaTable[]
+): string {
   const format =
     connection.kind === 'mongo'
       ? 'um JSON com "collection" e "filter" (opcionais: "projection", "sort"), ou "collection" e "pipeline"'

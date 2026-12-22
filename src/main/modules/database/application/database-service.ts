@@ -1,18 +1,10 @@
-import { randomUUID } from 'node:crypto'
-import type {
-  Connection,
-  ConnectionFields,
-  ConnectionInput,
-  QueryResult,
-  SchemaTable
-} from '../../../../shared/database'
+import type { QueryResult, SchemaTable } from '../../../../shared/database'
 import type { DatabaseId } from '../../../../shared/types'
 import { UserError } from '../../../core/errors'
-import type { DatabaseDriver } from '../domain/driver'
+import type { Credentials, DatabaseDriver } from '../domain/driver'
 import { mongoDriver } from '../infra/mongo-driver'
 import { mysqlDriver } from '../infra/mysql-driver'
 import { postgresDriver } from '../infra/postgres-driver'
-import type { ConnectionStore } from '../infra/connection-store'
 
 const DRIVERS: Record<DatabaseId, DatabaseDriver> = {
   postgres: postgresDriver,
@@ -43,79 +35,30 @@ function explain(error: unknown): UserError {
   return new UserError(message || code || 'O banco devolveu um erro sem descrição.')
 }
 
+/** Conversa com os bancos. Quem chama já traz a conexão e a senha. */
 export class DatabaseService {
-  constructor(private readonly store: ConnectionStore) {}
-
-  list(projectId: string): Connection[] {
-    return this.store.list(projectId)
+  version(credentials: Credentials): Promise<string> {
+    return orExplain(DRIVERS[credentials.kind].version(credentials))
   }
 
-  get(id: string): Connection {
-    const connection = this.store.find(id)
-    if (!connection) throw new UserError('Essa conexão não existe mais.')
-    return connection
+  schema(credentials: Credentials): Promise<SchemaTable[]> {
+    return orExplain(DRIVERS[credentials.kind].schema(credentials))
   }
 
-  save(input: ConnectionInput): Connection {
-    if (input.id && this.get(input.id).projectId !== input.projectId) {
-      throw new UserError('Essa conexão é de outro projeto.')
-    }
-    const id = input.id ?? randomUUID()
-    return this.store.save(id, input.projectId, fieldsOf(input), this.passwordFor(input))
-  }
-
-  remove(id: string): void {
-    this.store.remove(id)
-  }
-
-  async test(input: ConnectionInput): Promise<string> {
-    const credentials = { ...fieldsOf(input), password: this.passwordFor(input) }
-    try {
-      return await DRIVERS[input.kind].version(credentials)
-    } catch (error) {
-      throw explain(error)
-    }
-  }
-
-  async schema(id: string): Promise<SchemaTable[]> {
-    const connection = this.get(id)
-    try {
-      return await DRIVERS[connection.kind].schema({
-        ...connection,
-        password: this.store.password(id)
-      })
-    } catch (error) {
-      throw explain(error)
-    }
-  }
-
-  async run(id: string, text: string, signal: AbortSignal): Promise<QueryResult> {
-    const connection = this.get(id)
+  async run(credentials: Credentials, text: string, signal: AbortSignal): Promise<QueryResult> {
     const startedAt = performance.now()
-    try {
-      const result = await DRIVERS[connection.kind].run(
-        { ...connection, password: this.store.password(id) },
-        text,
-        signal
-      )
-      return { ...result, durationMs: Math.round(performance.now() - startedAt) }
-    } catch (error) {
-      throw explain(error)
-    }
-  }
-
-  private passwordFor(input: ConnectionInput): string {
-    return input.password ?? (input.id ? this.store.password(input.id) : '')
+    // O driver pode recusar o texto antes de conectar, por isso a chamada fica dentro do async
+    const result = await orExplain(
+      (async () => DRIVERS[credentials.kind].run(credentials, text, signal))()
+    )
+    return { ...result, durationMs: Math.round(performance.now() - startedAt) }
   }
 }
 
-const fieldsOf = (input: ConnectionInput): ConnectionFields => ({
-  name: input.name,
-  kind: input.kind,
-  host: input.host,
-  port: input.port,
-  user: input.user,
-  database: input.database,
-  ssl: input.ssl,
-  readOnly: input.readOnly
-})
+async function orExplain<T>(action: Promise<T>): Promise<T> {
+  try {
+    return await action
+  } catch (error) {
+    throw explain(error)
+  }
+}

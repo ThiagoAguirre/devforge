@@ -1,15 +1,5 @@
-export type StackId = 'node' | 'laravel' | 'spring' | 'fastapi' | 'react' | 'next'
 export type DatabaseId = 'postgres' | 'mysql' | 'mongo'
 export type AgentId = 'claude' | 'codex'
-
-export const STACKS: { id: StackId; label: string }[] = [
-  { id: 'node', label: 'Node.js' },
-  { id: 'laravel', label: 'Laravel' },
-  { id: 'spring', label: 'Spring Boot' },
-  { id: 'fastapi', label: 'FastAPI' },
-  { id: 'react', label: 'React' },
-  { id: 'next', label: 'Next.js' }
-]
 
 export const DATABASES: { id: DatabaseId; label: string }[] = [
   { id: 'postgres', label: 'PostgreSQL' },
@@ -32,13 +22,11 @@ export interface Project {
   lastOpenedAt: string
 }
 
-export interface NewProjectInput {
-  name: string
-  parentPath: string
-  description: string
-  stack: StackId
-  database: DatabaseId
-  agent: AgentId
+/** Um jeito de rodar o projeto, descoberto pelos arquivos da pasta */
+export interface RunCommand {
+  id: string
+  label: string
+  command: string
 }
 
 export type ServiceState = 'running' | 'stopped' | 'unknown'
@@ -64,10 +52,11 @@ export interface ProjectOverview {
   }
   architecture: { label: string; detail: string } | null
   environments: { name: string; file: string }[]
+  runCommands: RunCommand[]
 }
 
-/** 'build' abre o agente já com a tarefa de construir o que está no DEVFORGE.md */
-export type TerminalKind = 'shell' | 'agent' | 'build' | 'compose'
+/** Terminal comum, um agente ou um dos comandos de `runCommands` */
+export type TerminalTarget = 'shell' | AgentId | `run:${string}`
 
 export interface TerminalSnapshot {
   id: string

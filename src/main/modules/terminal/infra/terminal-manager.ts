@@ -1,13 +1,7 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { spawn, type IPty } from 'node-pty'
-import type {
-  AgentId,
-  Project,
-  TerminalDataEvent,
-  TerminalKind,
-  TerminalSnapshot
-} from '../../../../shared/types'
+import type { Project, TerminalDataEvent, TerminalSnapshot } from '../../../../shared/types'
 import { UserError } from '../../../core/errors'
 import { shellCommand } from '../domain/commands'
 
@@ -25,16 +19,15 @@ export class TerminalManager {
 
   constructor(private readonly emit: (event: TerminalDataEvent) => void) {}
 
-  open(project: Project, kind: TerminalKind, agent: AgentId, restart: boolean): TerminalSnapshot {
-    // 'build' e 'agent' são o mesmo terminal, começado de jeitos diferentes
-    const slot = kind === 'build' || kind === 'agent' ? agent : kind
+  /** `slot` separa os terminais de um mesmo projeto; `line` é o comando a rodar nele. */
+  open(project: Project, slot: string, line: string | null, restart: boolean): TerminalSnapshot {
     const id = `${project.id}:${slot}`
     const running = this.sessions.get(id)
     if (running && !restart) return { id, buffer: running.buffer, offset: running.offset }
     if (running) this.close(id)
     if (!existsSync(project.path)) throw new UserError('A pasta do projeto não existe mais.')
 
-    const command = shellCommand(kind, agent, process.platform, process.env)
+    const command = shellCommand(line, process.platform, process.env)
     let pty: IPty
     try {
       pty = spawn(command.file, command.args, {

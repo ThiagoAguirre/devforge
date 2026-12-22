@@ -1,23 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
-import type { AgentId, TerminalDataEvent, TerminalKind } from '@shared/types'
+import type { TerminalDataEvent, TerminalTarget } from '@shared/types'
 
 interface TerminalViewProps {
   projectId: string
-  kind: TerminalKind
-  agent?: AgentId
-  /** Encerra o terminal anterior e começa outro */
-  restart?: boolean
+  target: TerminalTarget
 }
 
-/** Para trocar de terminal, monte de novo com outra `key`. */
-export function TerminalView({
-  projectId,
-  kind,
-  agent,
-  restart = false
-}: TerminalViewProps): React.JSX.Element {
+/** Mostra um terminal, começando se preciso. Para trocar, monte de novo com outra `key`. */
+export function TerminalView({ projectId, target }: TerminalViewProps): React.JSX.Element {
   const container = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -62,7 +54,7 @@ export function TerminalView({
 
     // Espera um instante: em desenvolvimento o React monta, desmonta e monta de novo
     const timer = setTimeout(async () => {
-      const result = await api.open(projectId, kind, agent, restart)
+      const result = await api.open(projectId, target)
       if (disposed) return
       if (!result.ok) return setError(result.error)
       id = result.value.id
@@ -81,7 +73,7 @@ export function TerminalView({
       stopListening()
       terminal.dispose()
     }
-  }, [projectId, kind, agent, restart])
+  }, [projectId, target])
 
   return (
     <>

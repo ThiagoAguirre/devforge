@@ -7,10 +7,11 @@ import { openAppDatabase } from './core/database'
 import { Requests } from './core/requests'
 import { registerIpc } from './ipc/register'
 import { DatabaseService } from './modules/database/application/database-service'
-import { ConnectionStore } from './modules/database/infra/connection-store'
+import { ConnectionService } from './modules/connections/application/connection-service'
+import { ConnectionStore } from './modules/connections/infra/connection-store'
 import { ProjectService } from './modules/projects/application/project-service'
 import { SqliteProjectRepository } from './modules/projects/infra/sqlite-project-repository'
-import { ProjectSettings } from './modules/settings/infra/project-settings'
+import { SettingsStore } from './modules/settings/infra/settings-store'
 import { TerminalManager } from './modules/terminal/infra/terminal-manager'
 
 function createWindow(): void {
@@ -69,12 +70,14 @@ if (!app.requestSingleInstanceLock()) {
       }
     })
     const requests = new Requests()
+    const databases = new DatabaseService()
     registerIpc({
       projects,
       terminals,
       requests,
-      settings: new ProjectSettings(db),
-      databases: new DatabaseService(new ConnectionStore(db))
+      settings: new SettingsStore(db),
+      databases,
+      connections: new ConnectionService(new ConnectionStore(db), databases)
     })
     app.on('will-quit', () => {
       requests.cancelAll()

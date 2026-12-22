@@ -1,27 +1,39 @@
 import { useState } from 'react'
-import type { Project } from '@shared/types'
-import { Home } from './screens/Home'
-import { NewProject } from './screens/NewProject'
+import { ConnectionScreen } from './screens/ConnectionScreen'
+import { HomeScreen, type HomeSection } from './screens/HomeScreen'
 import { ProjectScreen } from './screens/ProjectScreen'
 
 type Route =
-  { screen: 'home' } | { screen: 'new' } | { screen: 'project'; id: string; build: boolean }
+  | { screen: 'home'; section: HomeSection }
+  | { screen: 'connection'; id: string }
+  | { screen: 'project'; id: string }
 
 function App(): React.JSX.Element {
-  const [route, setRoute] = useState<Route>({ screen: 'home' })
-  const goHome = (): void => setRoute({ screen: 'home' })
-  const openProject = (project: Project, build = false): void =>
-    setRoute({ screen: 'project', id: project.id, build })
+  const [route, setRoute] = useState<Route>({ screen: 'home', section: 'start' })
+  const goHome = (section: HomeSection = 'start'): void => setRoute({ screen: 'home', section })
+  const openConnection = (id: string): void => setRoute({ screen: 'connection', id })
 
   switch (route.screen) {
     case 'home':
-      return <Home onNew={() => setRoute({ screen: 'new' })} onOpen={openProject} />
-    case 'new':
-      return <NewProject onBack={goHome} onCreated={(project) => openProject(project, true)} />
-    case 'project':
       return (
-        <ProjectScreen key={route.id} projectId={route.id} build={route.build} onBack={goHome} />
+        <HomeScreen
+          section={route.section}
+          onSection={goHome}
+          onConnection={openConnection}
+          onProject={(id) => setRoute({ screen: 'project', id })}
+        />
       )
+    case 'connection':
+      return (
+        <ConnectionScreen
+          key={route.id}
+          connectionId={route.id}
+          onOpen={openConnection}
+          onBack={() => goHome()}
+        />
+      )
+    case 'project':
+      return <ProjectScreen key={route.id} projectId={route.id} onBack={() => goHome()} />
   }
 }
 

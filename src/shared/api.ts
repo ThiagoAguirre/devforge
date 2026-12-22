@@ -1,24 +1,17 @@
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
 import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
-import type {
-  Connection,
-  ConnectionInput,
-  ConnectionSuggestion,
-  QueryResult,
-  SchemaTable
-} from './database'
+import type { Connection, ConnectionInput } from './connections'
+import type { ConnectionSuggestion, QueryResult, SchemaTable } from './database'
 import type { Container, ContainerAction, DockerInventory, DockerNetwork } from './docker'
 import type { KafkaMessage, KafkaOverview, NewKafkaMessage, NewKafkaTopic } from './kafka'
 import type {
-  AgentId,
-  NewProjectInput,
   Project,
   ProjectOverview,
   Result,
   TerminalDataEvent,
-  TerminalKind,
-  TerminalSnapshot
+  TerminalSnapshot,
+  TerminalTarget
 } from './types'
 
 /**
@@ -28,73 +21,71 @@ import type {
 export interface Api {
   projects: {
     list(): Project[]
-    create(input: NewProjectInput): Project
-    /** Abre o seletor de pasta; null se a pessoa cancelar */
+    /** Escolhe a pasta e cria o projeto, ou abre o que já existe nela; null se cancelar */
     openFolder(): Project | null
     overview(projectId: string): ProjectOverview
     /** Tira da lista; não apaga arquivos */
     forget(projectId: string): null
     reveal(projectId: string): null
-    pickParent(): string | null
-    defaultParent(): string
+    /** Aponta o projeto para outra pasta; null se cancelar */
+    changeFolder(projectId: string): Project | null
   }
   terminal: {
-    open(
-      projectId: string,
-      kind: TerminalKind,
-      agent?: AgentId,
-      restart?: boolean
-    ): TerminalSnapshot
+    /** Continua o terminal já aberto, ou começa outro */
+    open(projectId: string, target: TerminalTarget, restart?: boolean): TerminalSnapshot
   }
-  database: {
-    list(projectId: string): Connection[]
-    /** Conexão deduzida do Docker Compose, para preencher o formulário */
-    suggest(projectId: string): ConnectionSuggestion | null
+  connections: {
+    /** Todas, com e sem projeto */
+    list(): Connection[]
     save(input: ConnectionInput): Connection
     remove(connectionId: string): null
-    /** Conecta e devolve a versão do servidor */
+    /** Conecta e descreve o que encontrou */
     test(input: ConnectionInput): string
+  }
+  database: {
+    /** Conexão deduzida do Docker Compose, para preencher o formulário */
+    suggest(projectId: string): ConnectionSuggestion | null
     schema(connectionId: string): SchemaTable[]
     run(connectionId: string, text: string, requestId: string): QueryResult
   }
   docker: {
-    containers(projectId: string): Container[]
+    containers(projectId: string | null): Container[]
     logs(containerId: string): string
     act(containerId: string, action: ContainerAction): null
     inventory(): DockerInventory
-    networks(projectId: string): DockerNetwork[]
+    networks(projectId: string | null): DockerNetwork[]
   }
   architecture: {
     detected(projectId: string): ArchitectureGraph
-    draft(projectId: string): ArchitectureGraph
-    saveDraft(projectId: string, graph: ArchitectureGraph): null
+    draft(projectId: string | null): ArchitectureGraph
+    saveDraft(projectId: string | null, graph: ArchitectureGraph): null
   }
   checklists: {
-    done(projectId: string): string[]
-    save(projectId: string, done: string[]): null
+    done(projectId: string | null): string[]
+    save(projectId: string | null, done: string[]): null
   }
   kafka: {
     /** Endereço salvo ou deduzido do Docker Compose */
     brokers(projectId: string): string
-    /** Salva o endereço e lê tópicos e grupos */
-    connect(projectId: string, brokers: string): KafkaOverview
-    createTopic(projectId: string, topic: NewKafkaTopic): null
-    produce(projectId: string, message: NewKafkaMessage): null
+    /** Lê tópicos e grupos. Com projeto, lembra o endereço para a próxima vez */
+    connect(brokers: string, projectId: string | null): KafkaOverview
+    createTopic(brokers: string, topic: NewKafkaTopic): null
+    produce(brokers: string, message: NewKafkaMessage): null
     /** Últimas mensagens de um tópico, sem alterar grupos existentes */
-    messages(projectId: string, topic: string): KafkaMessage[]
+    messages(brokers: string, topic: string): KafkaMessage[]
     /** Acrescenta um broker ao arquivo do Docker Compose; devolve o nome do arquivo */
     addToCompose(projectId: string): string
   }
   aws: {
     profiles(): string[]
     settings(projectId: string): AwsSettings
-    overview(projectId: string, settings: AwsSettings): AwsOverview
-    metric(projectId: string, target: AwsMetricTarget): AwsMetric
+    /** Com projeto, lembra perfil e região para a próxima vez */
+    overview(settings: AwsSettings, projectId: string | null): AwsOverview
+    metric(settings: AwsSettings, target: AwsMetricTarget): AwsMetric
     /** Cada chamada custa US$ 0,01 na conta da pessoa */
-    costs(projectId: string): CostReport
+    costs(settings: AwsSettings): CostReport
   }
   ai: {
-    installed(): Record<AgentId, boolean>
     ask(question: AiQuestion, requestId: string): AiAnswer
   }
   requests: {
@@ -105,24 +96,16 @@ export interface Api {
 type Names<T> = readonly (keyof T)[]
 
 export const METHODS = {
-  projects: [
-    'list',
-    'create',
-    'openFolder',
-    'overview',
-    'forget',
-    'reveal',
-    'pickParent',
-    'defaultParent'
-  ],
+  projects: ['list', 'openFolder', 'overview', 'forget', 'reveal', 'changeFolder'],
   terminal: ['open'],
-  database: ['list', 'suggest', 'save', 'remove', 'test', 'schema', 'run'],
+  connections: ['list', 'save', 'remove', 'test'],
+  database: ['suggest', 'schema', 'run'],
   docker: ['containers', 'logs', 'act', 'inventory', 'networks'],
   architecture: ['detected', 'draft', 'saveDraft'],
   checklists: ['done', 'save'],
   kafka: ['brokers', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
   aws: ['profiles', 'settings', 'overview', 'metric', 'costs'],
-  ai: ['installed', 'ask'],
+  ai: ['ask'],
   requests: ['cancel']
 } as const satisfies { [G in keyof Api]: Names<Api[G]> }
 

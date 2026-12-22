@@ -1,19 +1,19 @@
 import { useCallback, useState } from 'react'
-import type { AgentId } from '@shared/types'
+import type { RunCommand, TerminalTarget } from '@shared/types'
 import type { IconName } from '../components/Icon'
 import { Sidebar } from '../components/Sidebar'
 import { ErrorBox } from '../components/ui'
 import { useAction, useRemote } from '../lib/remote'
-import { ArchitectureModule } from './project/architecture/ArchitectureModule'
-import { AskBox } from './project/AskBox'
-import { AwsModule } from './project/AwsModule'
-import { ConceptsModule } from './project/ConceptsModule'
-import { DatabaseModule } from './project/database/DatabaseModule'
-import { DockerModule } from './project/DockerModule'
-import { KafkaModule } from './project/kafka/KafkaModule'
-import { NetworksModule } from './project/NetworksModule'
-import { Overview } from './project/Overview'
-import { TerminalPanel, type TerminalTab } from './project/TerminalPanel'
+import { ArchitectureModule } from '../modules/architecture/ArchitectureModule'
+import { AskBox } from '../modules/AskBox'
+import { AwsModule } from '../modules/AwsModule'
+import { ConceptsModule } from '../modules/ConceptsModule'
+import { DatabaseModule } from '../modules/database/DatabaseModule'
+import { DockerModule } from '../modules/DockerModule'
+import { KafkaModule } from '../modules/kafka/KafkaModule'
+import { NetworksModule } from '../modules/NetworksModule'
+import { Overview } from '../modules/Overview'
+import { TerminalPanel } from '../modules/TerminalPanel'
 
 const REFRESH_MS = 5000
 
@@ -33,31 +33,39 @@ type ModuleId = (typeof MODULES)[number]['id']
 
 interface ProjectScreenProps {
   projectId: string
-  /** Projeto recém-criado: começa no terminal, com o agente construindo */
-  build: boolean
   onBack: () => void
 }
 
-export function ProjectScreen({ projectId, build, onBack }: ProjectScreenProps): React.JSX.Element {
-  const [active, setActive] = useState<ModuleId>(build ? 'terminal' : 'overview')
+export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.JSX.Element {
+  const [active, setActive] = useState<ModuleId>('overview')
   // Depois de aberto, o banco continua montado para não perder a consulta ao trocar de tela
   const [databaseOpened, setDatabaseOpened] = useState(false)
-  const [tab, setTab] = useState<TerminalTab | null>(null)
-  const [composeRun, setComposeRun] = useState(0)
+  const [target, setTarget] = useState<TerminalTarget>('shell')
+  const [started, setStarted] = useState<RunCommand[]>([])
   const load = useCallback(() => window.devforge.projects.overview(projectId), [projectId])
-  const { data: overview, error } = useRemote(load, REFRESH_MS)
+  const { data: overview, error, reload } = useRemote(load, REFRESH_MS)
   const action = useAction()
-
-  const agent: AgentId = overview?.project.agent ?? 'claude'
 
   const open = (id: ModuleId): void => {
     if (id === 'database') setDatabaseOpened(true)
     setActive(id)
   }
 
-  const openTerminal = (next: TerminalTab): void => {
-    setTab(next)
+  /** Clicar de novo no mesmo comando encerra o anterior e roda outra vez. */
+  const runCommand = async (command: RunCommand): Promise<void> => {
+    const next = `run:${command.id}` as const
+    if (!(await action.run(window.devforge.terminal.open(projectId, next, true)))) return
+    setStarted((list) => (list.some((item) => item.id === command.id) ? list : [...list, command]))
+    setTarget(next)
     setActive('terminal')
+  }
+
+  const changeFolder = async (): Promise<void> => {
+    const result = await action.run(window.devforge.projects.changeFolder(projectId))
+    if (!result?.value) return
+    setStarted([])
+    setTarget('shell')
+    await reload()
   }
 
   return (
@@ -82,27 +90,23 @@ export function ProjectScreen({ projectId, build, onBack }: ProjectScreenProps):
                 overview={overview}
                 onSql={() => open('database')}
                 onArchitecture={() => open('architecture')}
-                onAgent={() => openTerminal(agent)}
+                onRun={runCommand}
                 onReveal={() => void action.run(window.devforge.projects.reveal(projectId))}
-                onComposeUp={() => {
-                  setComposeRun((run) => run + 1)
-                  openTerminal('compose')
-                }}
+                onChangeFolder={changeFolder}
               />
-              <AskBox projectId={projectId} agent={agent} />
+              <AskBox projectId={projectId} />
             </div>
             {databaseOpened && (
               <div className="module" hidden={active !== 'database'}>
-                <DatabaseModule projectId={projectId} agent={agent} />
+                <DatabaseModule projectId={projectId} />
               </div>
             )}
             {active === 'terminal' && (
               <TerminalPanel
                 projectId={projectId}
-                tab={tab ?? (build ? agent : 'shell')}
-                onTab={setTab}
-                buildAgent={build ? agent : null}
-                composeRun={composeRun}
+                target={target}
+                onTarget={setTarget}
+                started={started}
               />
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (

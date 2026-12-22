@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import type { AgentId } from '../../../../shared/types'
+import { UserError } from '../../../core/errors'
 
 function isInstalled(command: AgentId): Promise<boolean> {
   // Fora do Windows usa o shell da pessoa, que carrega o PATH do nvm e similares
@@ -14,7 +15,16 @@ function isInstalled(command: AgentId): Promise<boolean> {
   })
 }
 
-export async function detectAgents(): Promise<Record<AgentId, boolean>> {
+let known: AgentId | null = null
+
+/** Agente que responde as perguntas: o primeiro instalado, com preferência pelo Claude Code. */
+export async function findAgent(): Promise<AgentId> {
+  if (known) return known
+
   const [claude, codex] = await Promise.all([isInstalled('claude'), isInstalled('codex')])
-  return { claude, codex }
+  if (!claude && !codex) {
+    throw new UserError('Para usar a IA, instale o Claude Code ou o Codex neste computador.')
+  }
+  known = claude ? 'claude' : 'codex'
+  return known
 }

@@ -1,36 +1,12 @@
-import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 
 export const projectId = z.uuid()
 
 export const agentId = z.enum(['claude', 'codex'])
 
-export const newProject = z.object({
-  name: z
-    .string()
-    .trim()
-    .max(60, 'O nome pode ter no máximo 60 caracteres.')
-    .regex(
-      /^[a-z0-9][a-z0-9._-]*$/i,
-      'No nome, use só letras sem acento, números, ponto, hífen e sublinhado.'
-    )
-    // Nomes que o Windows não aceita como pasta
-    .refine((name) => !/^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$|\.$/i.test(name), {
-      message: 'O Windows não aceita esse nome de pasta. Escolha outro.'
-    }),
-  parentPath: z.string().refine(isAbsolute, 'Escolha onde salvar o projeto.'),
-  description: z.string().trim().min(1, 'Descreva o que você quer construir.').max(5000),
-  stack: z.enum(['node', 'laravel', 'spring', 'fastapi', 'react', 'next']),
-  database: z.enum(['postgres', 'mysql', 'mongo']),
-  agent: agentId
-})
-
-const databaseId = z.enum(['postgres', 'mysql', 'mongo'])
-
 export const terminalOpen = z.tuple([
   projectId,
-  z.enum(['shell', 'agent', 'build', 'compose']),
-  agentId.default('claude'),
+  z.union([z.literal('shell'), agentId, z.string().regex(/^run:[a-z-]+$/)]),
   z.boolean().default(false)
 ])
 
@@ -43,26 +19,6 @@ export const terminalResize = z.tuple([
 ])
 
 export const uuid = z.uuid()
-
-export const connection = z.object({
-  id: uuid.optional(),
-  projectId,
-  name: z.string().trim().min(1, 'Dê um nome para a conexão.').max(80),
-  kind: databaseId,
-  host: z
-    .string()
-    .trim()
-    .regex(/^[\w.:-]+$/, 'O servidor deve ser só o endereço, como localhost.'),
-  port: z
-    .int('A porta deve ser um número.')
-    .min(1, 'Porta inválida.')
-    .max(65535, 'Porta inválida.'),
-  user: z.string().max(200),
-  password: z.string().max(2000).optional(),
-  database: z.string().trim().max(200),
-  ssl: z.enum(['off', 'verify', 'insecure']),
-  readOnly: z.boolean()
-})
 
 export const queryRun = z.tuple([
   uuid,
@@ -131,10 +87,37 @@ export const awsTarget = z.object({
 })
 
 export const question = z.object({
-  projectId,
-  agent: agentId,
+  projectId: projectId.nullable(),
   mode: z.enum(['chat', 'sql']),
   text: z.string().trim().min(1, 'Escreva sua pergunta.').max(10_000),
   connectionId: uuid.optional(),
   history: z.array(z.object({ question: z.string(), answer: z.string() })).max(20)
 })
+
+const connectionBase = {
+  id: uuid.optional(),
+  projectId: projectId.nullable(),
+  name: z.string().trim().min(1, 'Dê um nome para a conexão.').max(80)
+}
+
+export const connection = z.discriminatedUnion('kind', [
+  z.object({
+    ...connectionBase,
+    kind: z.enum(['postgres', 'mysql', 'mongo']),
+    host: z
+      .string()
+      .trim()
+      .regex(/^[\w.:-]+$/, 'O servidor deve ser só o endereço, como localhost.'),
+    port: z
+      .int('A porta deve ser um número.')
+      .min(1, 'Porta inválida.')
+      .max(65535, 'Porta inválida.'),
+    user: z.string().max(200),
+    password: z.string().max(2000).optional(),
+    database: z.string().trim().max(200),
+    ssl: z.enum(['off', 'verify', 'insecure']),
+    readOnly: z.boolean()
+  }),
+  z.object({ ...connectionBase, kind: z.literal('kafka'), brokers }),
+  z.object({ ...connectionBase, kind: z.literal('aws'), ...awsSettings.shape })
+])
