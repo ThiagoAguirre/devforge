@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, type ComponentProps } from 'react'
-import { Circuit } from '../components/Circuit'
+import { ConceptsModule } from './project/ConceptsModule'
 import { LOCAL } from '@shared/workspace'
 import type { Connection } from '@shared/database'
 import type { Project } from '@shared/types'
@@ -11,21 +11,23 @@ import { Home } from './Home'
 import { DatabaseModule } from './project/database/DatabaseModule'
 import { RedisModule } from './project/RedisModule'
 import { DockerModule } from './project/DockerModule'
-import { NetworksModule } from './project/NetworksModule'
+
 import { KafkaModule } from './project/kafka/KafkaModule'
 import { AwsModule } from './project/AwsModule'
 import { ArchitectureModule } from './project/architecture/ArchitectureModule'
 import './workspace.css'
 
 const tools = [
-  ['start', 'overview', 'Início', 'Área de trabalho'],
+  ['start', 'overview', 'Aplicativos', 'Todos os módulos'],
   ['projects', 'folder', 'Projetos', 'Pastas, terminal e agentes'],
+  ['terminal', 'terminal', 'Terminal', 'Shell, Claude Code e Codex'],
   ['database', 'database', 'Bancos de dados', 'PostgreSQL, MySQL e MongoDB'],
   ['redis', 'redis', 'Redis', 'Chaves, valores e expiração'],
-  ['docker', 'docker', 'Docker', 'Containers, imagens e volumes'],
-  ['networks', 'network', 'Redes', 'IPs e portas do Docker'],
+  ['docker', 'docker', 'Docker', 'Containers, imagens, redes e volumes'],
+
   ['kafka', 'kafka', 'Kafka', 'Tópicos, mensagens e grupos'],
   ['aws', 'cloud', 'AWS', 'EC2, RDS, Lambda e S3'],
+  ['concepts', 'book', 'Conceitos', 'Guias e listas de verificação'],
   ['architecture', 'architecture', 'Arquiteturas', 'Diagramas e modelos Mermaid']
 ] as const
 type Tool = (typeof tools)[number][0]
@@ -68,28 +70,33 @@ export function Workspace(props: Props): React.JSX.Element {
   return (
     <div className="app studio">
       <nav className="rail" aria-label="Área de trabalho">
-        <button className="brand" onClick={() => open('start')}>
+        <button
+          className="brand"
+          title="DevForge"
+          aria-label="DevForge"
+          onClick={() => open('start')}
+        >
           <span className="logo" />
-          DevForge
         </button>
-        <button className="find" onClick={() => setSearch(true)}>
-          <Icon name="search" size={16} />
-          Buscar <kbd>Ctrl K</kbd>
+        <button
+          className="find"
+          title="Buscar (Ctrl K)"
+          aria-label="Buscar"
+          onClick={() => setSearch(true)}
+        >
+          <Icon name="search" />
         </button>
-        {tools.map(([id, icon, label], index) => (
-          <div key={id}>
-            {index === 2 && <h3>Ferramentas</h3>}
-            {index === 6 && <h3>Integrações</h3>}
-            {index === 8 && <h3>Design</h3>}
-            <button
-              className="rail-item"
-              aria-current={active === id ? 'page' : undefined}
-              onClick={() => open(id)}
-            >
-              <Icon name={icon} size={18} />
-              {label}
-            </button>
-          </div>
+        {tools.map(([id, icon, label]) => (
+          <button
+            key={id}
+            className="rail-item"
+            title={label}
+            aria-label={label}
+            aria-current={active === id ? 'page' : undefined}
+            onClick={() => open(id)}
+          >
+            <Icon name={icon} size={21} />
+          </button>
         ))}
       </nav>
       <main className={'project ' + active}>
@@ -105,9 +112,11 @@ export function Workspace(props: Props): React.JSX.Element {
             </header>
             {active !== 'database' && (
               <div className="module">
+                {active === 'terminal' && <Terminals {...props} />}
+                {active === 'concepts' && <ConceptsModule projectId={LOCAL} />}
                 {active === 'redis' && <RedisModule projectId={LOCAL} />}
                 {active === 'docker' && <DockerModule projectId={LOCAL} />}
-                {active === 'networks' && <NetworksModule projectId={LOCAL} />}
+
                 {active === 'kafka' && <KafkaModule projectId={LOCAL} />}
                 {active === 'aws' && <AwsModule projectId={LOCAL} />}
                 {active === 'architecture' && <ArchitectureModule projectId={LOCAL} />}
@@ -169,7 +178,14 @@ function Start({ onNew, onOpen, open }: Props & { open: Open }): React.JSX.Eleme
       setWarning('Os favoritos ficarão disponíveis apenas nesta sessão.')
     }
   }
-  const recent = projects.data?.[0]
+  const [query, setQuery] = useState('')
+  const apps = tools.filter(
+    ([id, , title, desc]) =>
+      id !== 'start' &&
+      norm(query.trim())
+        .split(/\s+/)
+        .every((word) => norm(title + ' ' + desc).includes(word))
+  )
   const owners = new Map(projects.data?.map((p) => [p.id, p]))
   const items = [
     ...(connections.data ?? [])
@@ -184,10 +200,7 @@ function Start({ onNew, onOpen, open }: Props & { open: Open }): React.JSX.Eleme
           label,
           context: owner?.name ?? 'Avulsa',
           db: c,
-          run: () =>
-            owner
-              ? onOpen(owner, { module: 'database', connectionId: c.id })
-              : open('database', c.id)
+          run: () => open('database', c.id)
         }
       })
       .filter((item) => item.db.projectId === LOCAL || owners.has(item.db.projectId)),
@@ -216,7 +229,7 @@ function Start({ onNew, onOpen, open }: Props & { open: Open }): React.JSX.Eleme
   return (
     <div className="start-body">
       <header>
-        <h1>Área de trabalho</h1>
+        <h1>Aplicativos</h1>
         <div className="row">
           <button className="button" disabled={action.busy} onClick={folder}>
             <Icon name="folder" size={17} />
@@ -254,42 +267,35 @@ function Start({ onNew, onOpen, open }: Props & { open: Open }): React.JSX.Eleme
           ))}
       </dialog>
       <ErrorBox>{projects.error ?? connections.error ?? action.error}</ErrorBox>
-      <section className="resume">
-        <Circuit />
-        <div className="resume-inner">
-          <div className="resume-caption">
-            <Icon name="folder" size={15} />
-            {recent ? 'Último projeto' : 'Primeiros passos'}
-          </div>
-          <h2 title={recent?.name}>{recent?.name ?? 'Comece com uma pasta'}</h2>
-          <p className={recent ? 'path' : 'hint'} title={recent?.path}>
-            {recent?.path ??
-              'Abra um projeto para usar o terminal ou conecte um serviço sem precisar de uma pasta.'}
-          </p>
-          <div className="row">
-            {recent ? (
-              <>
-                <button className="button resume-open" onClick={() => onOpen(recent)}>
-                  Abrir projeto <Icon name="arrow" size={16} />
-                </button>
-                <button className="button" onClick={() => onOpen(recent, { module: 'terminal' })}>
-                  <Icon name="terminal" size={16} />
-                  Terminal
-                </button>
-                <button className="button" onClick={() => onOpen(recent, { module: 'docker' })}>
-                  <Icon name="docker" size={16} />
-                  Docker
-                </button>
-              </>
-            ) : (
-              <button className="button resume-open" onClick={onNew}>
-                <Icon name="plus" size={16} />
-                Novo projeto
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
+      <label className="catalog-search app-search">
+        <Icon name="search" size={18} />
+        <input
+          type="search"
+          placeholder="Buscar aplicativo ou recurso"
+          aria-label="Buscar aplicativo"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && apps[0]) open(apps[0][0])
+          }}
+        />
+        <kbd>Ctrl K · Busca global</kbd>
+      </label>
+      <div className="apps">
+        {apps.map(([id, icon, title, desc]) => (
+          <button key={id} className={'app-link tile-' + id} onClick={() => open(id)}>
+            <span>
+              <Icon name={icon} size={24} />
+            </span>
+            <div>
+              <strong>{title}</strong>
+              <small>{desc}</small>
+            </div>
+          </button>
+        ))}
+        {!apps.length && <p className="hint">Nenhum aplicativo encontrado.</p>}
+      </div>
+      <h2>Projetos e conexões</h2>
       <div className="shelf">
         <div className="scope-tabs">
           {['Tudo', 'Favoritos', 'Bancos', 'Projetos'].map((label) => (
@@ -439,10 +445,7 @@ function Finder({
             c.port +
             '/' +
             c.database,
-          run: () =>
-            owner
-              ? onOpen(owner, { module: 'database', connectionId: c.id })
-              : open('database', c.id)
+          run: () => open('database', c.id)
         }
       })
   ].filter((row) =>
@@ -497,5 +500,29 @@ function Finder({
         {!rows.length && <p className="hint">Nenhum resultado.</p>}
       </div>
     </dialog>
+  )
+}
+
+function Terminals({ onOpen }: Props): React.JSX.Element {
+  const { data, error } = useRemote(useCallback(() => window.devforge.projects.list(), []))
+  return (
+    <>
+      <ErrorBox>{error}</ErrorBox>
+      <p className="hint">Escolha o projeto para abrir o terminal.</p>
+      {data?.map((p) => (
+        <button
+          className="catalog-row"
+          key={p.id}
+          onClick={() => onOpen(p, { module: 'terminal' })}
+        >
+          <Icon name="terminal" />
+          <span>
+            {p.name}
+            <small>{p.path}</small>
+          </span>
+        </button>
+      ))}
+      {data?.length === 0 && <p>Abra uma pasta em Projetos para começar.</p>}
+    </>
   )
 }

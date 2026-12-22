@@ -15,7 +15,7 @@ export function ResultTable({ result }: { result: QueryResult }): React.JSX.Elem
       (a, b) => collator.compare(a[order.index] ?? '', b[order.index] ?? '') * (order.asc ? 1 : -1)
     )
   }
-  const download = (): void => {
+  const download = (json = false): void => {
     const cell = (value: string | null): string => {
       if (value === null) return ''
       const safe =
@@ -23,10 +23,16 @@ export function ResultTable({ result }: { result: QueryResult }): React.JSX.Elem
       return '"' + safe.replaceAll('"', '""') + '"'
     }
     const csv = [columns, ...filtered].map((row) => row.map(cell).join(',')).join('\r\n')
-    const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(
+      json
+        ? new Blob([JSON.stringify({ columns, rows: filtered }, null, 2)], {
+            type: 'application/json'
+          })
+        : new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })
+    )
     const anchor = document.createElement('a')
     anchor.href = url
-    anchor.download = 'resultado.csv'
+    anchor.download = json ? 'resultado.json' : 'resultado.csv'
     anchor.click()
     setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
@@ -54,8 +60,15 @@ export function ResultTable({ result }: { result: QueryResult }): React.JSX.Elem
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <button className="button small" disabled={!filtered.length} onClick={download}>
-              Exportar CSV
+            <button className="button small" disabled={!filtered.length} onClick={() => download()}>
+              CSV
+            </button>
+            <button
+              className="button small"
+              disabled={!filtered.length}
+              onClick={() => download(true)}
+            >
+              JSON
             </button>
           </>
         )}

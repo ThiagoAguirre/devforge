@@ -23,6 +23,43 @@ function graph(nodes: Record<string, [NodeKind, string]>, edges: string[]): Arch
 
 export const TEMPLATES: ArchitectureTemplate[] = [
   {
+    id: 'aws-containers',
+    name: 'AWS · API em containers',
+    summary:
+      'O balanceador distribui as requisições entre tarefas do ECS Fargate. O RDS guarda os dados e o ElastiCache acelera leituras.',
+    useWhen: 'Serviços HTTP com carga contínua e imagens Docker.',
+    avoidWhen: 'Uma função curta sob demanda já atende ao tráfego.',
+    graph: graph(
+      {
+        web: ['client', 'Cliente'],
+        alb: ['external', 'AWS ALB'],
+        api: ['service', 'ECS Fargate'],
+        db: ['database', 'Amazon RDS'],
+        cache: ['cache', 'ElastiCache']
+      },
+      ['web>alb:HTTPS', 'alb>api', 'api>db', 'api>cache']
+    )
+  },
+  {
+    id: 'aws-files',
+    name: 'AWS · Processamento de arquivos',
+    summary:
+      'Uploads no S3 geram eventos no SQS. Uma função Lambda processa a fila e registra o resultado.',
+    useWhen: 'Importações assíncronas com picos e novas tentativas.',
+    avoidWhen: 'O cliente precisa do resultado na mesma requisição.',
+    graph: graph(
+      {
+        web: ['client', 'Aplicativo'],
+        files: ['external', 'Amazon S3'],
+        queue: ['queue', 'Amazon SQS'],
+        worker: ['service', 'AWS Lambda'],
+        db: ['database', 'DynamoDB'],
+        dlq: ['queue', 'SQS · Falhas']
+      },
+      ['web>files:upload', 'files>queue:evento', 'queue>worker', 'worker>db', 'queue>dlq:falhas']
+    )
+  },
+  {
     id: 'layers',
     name: 'Em camadas (MVC)',
     summary:

@@ -7,6 +7,8 @@ const run = promisify(execFile)
 export function explainDocker(error: unknown): string {
   const { code, killed, stderr } = error as { code?: unknown; killed?: boolean; stderr?: string }
   if (code === 'ENOENT') return 'O Docker não está instalado'
+  if (/permission denied|access is denied/i.test(stderr ?? ''))
+    return 'Acesso negado ao Docker. Confira as permissões do motor e o contexto ativo'
   if (killed) return 'O Docker demorou para responder'
   if (/cannot connect|failed to connect|error during connect|daemon running/i.test(stderr ?? '')) {
     return 'O Docker não está rodando'

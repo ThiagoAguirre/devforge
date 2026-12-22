@@ -3,7 +3,13 @@ import { useCallback, useState } from 'react'
 import { Empty, ErrorBox } from '../../components/ui'
 import { useRemote } from '../../lib/remote'
 
-export function NetworksModule({ projectId }: { projectId: string }): React.JSX.Element {
+export function NetworksModule({
+  projectId,
+  remove
+}: {
+  projectId: string
+  remove: (name: string) => void
+}): React.JSX.Element {
   const [q, setQ] = useState('')
   const load = useCallback(() => window.devforge.docker.networks(projectId), [projectId])
   const { data, error } = useRemote(load, 5000)
@@ -54,7 +60,20 @@ export function NetworksModule({ projectId }: { projectId: string }): React.JSX.
         </section>
       ))}
       {unused.length > 0 && (
-        <p className="hint">Sem containers: {unused.map((network) => network.name).join(', ')}</p>
+        <ul className="list">
+          {unused.map((n) => (
+            <li key={n.id}>
+              <span className="grow">
+                {n.name} · {n.driver} · sem containers
+              </span>
+              {!['bridge', 'host', 'none'].includes(n.name) && (
+                <button className="text-button" onClick={() => remove(n.name)}>
+                  Remover
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
     </>
   )

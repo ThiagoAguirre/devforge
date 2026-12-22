@@ -96,7 +96,7 @@ export const queryRun = z.tuple([
 // Nunca começa com "-", para não ser lido pelo Docker como uma opção
 export const containerId = z.string().regex(/^[a-zA-Z0-9][\w.-]*$/)
 
-export const containerAction = z.enum(['start', 'stop', 'restart'])
+export const containerAction = z.enum(['start', 'stop', 'restart', 'pause', 'unpause', 'rm'])
 
 export const graph = z.object({
   nodes: z
@@ -161,3 +161,25 @@ export const question = z.object({
   connectionId: uuid.optional(),
   history: z.array(z.object({ question: z.string(), answer: z.string() })).max(20)
 })
+
+const image = z
+  .string()
+  .max(512)
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:@/-]*$/, 'Referência de imagem inválida')
+const tcp = z.number().int().min(1).max(65535)
+export const dockerOperation = z.union([
+  z.object({ type: z.enum(['pull', 'build', 'model', 'removeImage']), value: image }),
+  z.object({
+    type: z.enum(['network', 'volume', 'removeNetwork', 'removeVolume']),
+    value: containerId.max(255)
+  }),
+  z
+    .object({
+      type: z.literal('run'),
+      value: image,
+      name: containerId.max(255).optional(),
+      host: tcp.optional(),
+      port: tcp.optional()
+    })
+    .refine((o) => !!o.host === !!o.port, 'Informe as duas portas ou deixe ambas vazias')
+])

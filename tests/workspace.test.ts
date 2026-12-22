@@ -144,3 +144,54 @@ test('Redis interpreta pacotes fragmentados, páginas, TTL e prévias sem gravar
   packets.AUTH = '-WRONGPASS failed'
   await assert.rejects(scan(endpoint, '*', '0'), /senha/)
 })
+
+import { parseUsage, argumentsFor } from '../src/main/modules/docker/infra/docker-engine'
+import { dockerOperation } from '../src/main/ipc/schemas'
+import { browseQuery } from '../src/renderer/src/lib/sql'
+import type { SchemaTable } from '../src/shared/database'
+test('Docker soma unidades distintas e aceita CPU multicore', () => {
+  const rows = parseUsage(
+    ['1.25GiB / 2GiB', '512KiB / 4GiB']
+      .map((MemUsage) => JSON.stringify({ MemUsage, CPUPerc: '114.7%', Name: 'api' }))
+      .join('\n')
+  )
+  assert.deepEqual(
+    rows.map((r) => r.bytes),
+    [1342177280, 524288]
+  )
+  assert.equal(rows[0].cpu, 114.7)
+  assert.deepEqual(parseUsage(''), [])
+})
+test('Docker valida argumentos e publica a porta apenas no loopback', () => {
+  const op = { type: 'run', value: 'nginx:alpine', host: 8080, port: 80 }
+  assert.deepEqual(argumentsFor(dockerOperation.parse(op)), [
+    'run',
+    '-d',
+    '-p',
+    '127.0.0.1:8080:80',
+    'nginx:alpine'
+  ])
+  for (const bad of [
+    { value: '--privileged' },
+    { name: '-v' },
+    { host: 65536 },
+    { port: undefined },
+    { type: 'exec' }
+  ])
+    assert.equal(dockerOperation.safeParse({ ...op, ...bad }).success, false)
+})
+test('Ver dados ordena pelas chaves e escapa identificadores na paginação', () => {
+  const table: SchemaTable = {
+    schema: 'public',
+    name: 'order',
+    type: 'table',
+    columns: ['id', 'key'].map((name) => ({ name, type: 'int', primaryKey: true }))
+  }
+  assert.equal(
+    browseQuery(table, 'postgres', 1),
+    'SELECT *\nFROM "public"."order"\nORDER BY "id", "key"\nLIMIT 100 OFFSET 100;'
+  )
+  assert.ok(browseQuery({ ...table, name: 'a`b' }, 'mysql').includes('`a``b`'))
+  assert.match(browseQuery(table, 'postgres', 1, true), /LIMIT 101 OFFSET 100;/)
+  assert.equal(JSON.parse(browseQuery(table, 'mongo')).collection, 'order')
+})

@@ -9,13 +9,25 @@ import {
   type ReactFlowProps
 } from '@xyflow/react'
 import { edgeOptions, type DiagramNode } from '../../../lib/flow'
+import { Icon } from '../../../components/Icon'
+const icons = {
+  client: 'terminal',
+  service: 'network',
+  module: 'overview',
+  database: 'database',
+  queue: 'kafka',
+  cache: 'redis',
+  external: 'cloud'
+} as const
 import { kindLabel } from '../../../lib/graph'
 
 function Box({ data, selected }: NodeProps<DiagramNode>): React.JSX.Element {
   return (
     <div className={`box kind-${data.kind} ${selected ? 'selected' : ''}`}>
       <Handle type="target" position={Position.Top} />
-      <small>{kindLabel(data.kind)}</small>
+      <small>
+        <Icon name={icons[data.kind]} size={14} /> {kindLabel(data.kind)}
+      </small>
       <strong>{data.label}</strong>
       <Handle type="source" position={Position.Bottom} />
     </div>

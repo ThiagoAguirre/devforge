@@ -136,6 +136,14 @@ export function createHandlers(services: Services): Handlers {
       inspect: (...args) => redis.inspect(...schemas.redisInspect.parse(args))
     },
     docker: {
+      usage: engine.usage,
+      report: engine.report,
+      execute: async (input) => {
+        const op = schemas.dockerOperation.parse(input)
+        if (op.type !== 'build') return engine.execute(op)
+        const folder = await pickFolder('Escolha o contexto do build com Dockerfile')
+        return folder ? engine.execute(op, folder) : 'Build cancelado'
+      },
       containers: (id) => engine.listContainers(id === LOCAL ? undefined : project(id).path),
       logs: (id) => engine.containerLogs(schemas.containerId.parse(id)),
       act: async (id, action) => {
@@ -158,9 +166,9 @@ export function createHandlers(services: Services): Handlers {
       }
     },
     checklists: {
-      done: (id) => settings.get<string[]>(project(id).id, 'checklists') ?? [],
+      done: (id) => settings.get<string[]>(scope(id), 'checklists') ?? [],
       save: (id, done) => {
-        settings.set(project(id).id, 'checklists', schemas.checklist.parse(done))
+        settings.set(scope(id), 'checklists', schemas.checklist.parse(done))
         return null
       }
     },

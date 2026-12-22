@@ -4,15 +4,17 @@ App de desktop para desenvolvedores: projetos, bancos, Docker, arquitetura e amb
 
 ## Área de trabalho
 
-![Área de trabalho com dados de demonstração](docs/inicio.png)
+O botão de quatro quadrados abre a grade de aplicativos. Use a busca da grade para filtrar módulos e a lista abaixo para acessar seus projetos e bancos.
 
-Use **Ctrl+K** (⌘K no macOS) para buscar ferramentas, pastas e conexões. Use as setas e Enter para abrir um resultado. Com **Nova conexão**, escolha [o tipo de serviço](docs/conexoes.png). A coluna **Vínculo** identifica o projeto de cada banco ou mostra **Avulsa**. Use a estrela para fixar projetos e bancos, e **Testar** para verificar a conexão sem abrir o editor. O último projeto tem atalhos para o terminal e o Docker.
+Use **Ctrl+K** (⌘K no macOS) para buscar ferramentas, pastas e conexões. Use as setas e Enter para abrir um resultado. Com **Nova conexão**, escolha [o tipo de serviço](docs/conexoes.png). A coluna **Vínculo** identifica o projeto de cada banco ou mostra **Avulsa**. Use a estrela para fixar projetos e bancos, e **Testar** para verificar a conexão sem abrir o editor.
 
-- **[Bancos de dados](docs/sql.png)** — escolha a conexão antes de carregar o esquema. Busque por tabela, coleção ou coluna. Ctrl+Enter executa a seleção ou a consulta. Use **＋** para abrir outra consulta. Ordene pelo cabeçalho e filtre os resultados antes de exportar em CSV. A exportação inclui somente as linhas carregadas e visíveis, com limite de 500 por consulta. As abas duram enquanto a conexão permanece aberta. Abra um projeto para usar o assistente de SQL.
+- **Bancos de dados** — escolha a conexão antes de carregar o esquema. Busque por tabela, coleção ou coluna. Ctrl+Enter executa a seleção ou a consulta. Use **＋** para abrir outra consulta. Ordene pelo cabeçalho e filtre os resultados antes de exportar em CSV ou JSON. A exportação inclui somente as linhas carregadas e visíveis, com limite de 500 por consulta. Alterne conexões sem descartar abas. O histórico guarda as últimas 30 consultas bem-sucedidas em memória por conexão aberta. Fechar a conexão, salvar mudanças no perfil ou sair da área de trabalho para abrir um projeto descarta essas abas. Em PostgreSQL e MySQL, **Ver dados** exibe páginas de 100 linhas, ordenadas pela chave primária quando disponível. Sem chave ou se os dados mudarem, a ordem entre páginas pode variar. Editar o SQL sai da paginação. O botão **Plano** usa EXPLAIN. Abra um projeto para usar o assistente de SQL.
 - **[Redis](docs/redis.png)** — use uma instância standalone. Configure servidor, porta, banco e TLS. Use `*` ou um padrão como `sessao:*`. A varredura SCAN pode retornar páginas vazias antes de terminar. Consulte tipo, TTL e os primeiros 4 KiB de strings. Também há prévias de listas, hashes, conjuntos e conjuntos ordenados. Salve perfis por projeto ou na área avulsa. Chaves binárias não são suportadas. Não há comandos de escrita nem persistência da senha.
-- **Docker** — filtre os containers locais por nome, imagem, porta ou estado. Busque nas redes, imagens, volumes e logs. Dentro de um projeto o filtro inicial é o Compose da pasta.
+- **Docker** — abre todos os containers do contexto ativo. Filtre por projeto, estado, porta, nome ou imagem. O ponto verde indica execução. CPU e memória somam as amostras disponíveis de `docker stats` para os containers em execução, independentemente dos filtros. A CPU pode passar de 100% com vários núcleos. Há controles de pausa, retomada, início, parada, reinício e remoção. Logs mostram as últimas 500 linhas.
+  - Abra Imagens para baixar ou executar uma imagem. Se informar portas, a publicação usa 127.0.0.1 no host Docker. Volumes e Redes permitem criar e remover recursos. Revise o contexto ativo antes de excluir dados.
+  - Builds usa a pasta escolhida como contexto e o Dockerfile padrão. O histórico requer Buildx compatível. Models permite baixar e listar modelos com o Model Runner. MCP Toolkit consulta perfis e catálogos. Kubernetes consulta pods, serviços e deployments de todos os namespaces do contexto atual do kubectl, que pode ser remoto. Essas integrações dependem das respectivas CLIs e permissões.
 - **[Kafka](docs/kafka.png) e [AWS](docs/aws.png)** — configurações independentes por projeto e na área avulsa. Filtre tópicos e mensagens ou encontre recursos da AWS por ID, serviço, nome e estado. O guia explica EC2, RDS, Lambda e S3 sem acessar a conta. Para consultar recursos selecione perfil e região. A consulta de custos é opcional.
-- **Arquiteturas** — rascunho avulso com busca de modelos, cópia e download Mermaid (.mmd). Para detectar a estrutura do código, abra um projeto.
+- **Arquiteturas** — modelos AWS para ECS Fargate, eventos do S3 e aplicações serverless. Rascunho avulso com busca de modelos, cópia e download Mermaid (.mmd). Para detectar a estrutura do código, abra um projeto.
 
 As capturas usam dados fictícios. Cada instalação mantém as conexões avulsas em um registro reservado no SQLite, sem acesso a pasta ou terminal.
 
@@ -32,7 +34,7 @@ O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os cont
 | Comando               | O que faz                             |
 | --------------------- | ------------------------------------- |
 | `npm run dev`         | Abre o app em modo de desenvolvimento |
-| `npm test`            | Testa SQLite, projetos, busca e Redis sem serviços externos |
+| `npm test`            | Testa SQLite, projetos, busca, Redis, Docker e paginação SQL sem serviços externos |
 | `npm run typecheck`   | Confere os tipos                      |
 | `npm run lint`        | Roda o linter                         |
 | `npm run build:win`   | Gera o instalador do Windows          |
@@ -45,8 +47,7 @@ O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os cont
 | Visão geral | Estado do banco, containers, arquitetura e ambientes, e perguntas à IA                |
 | Terminal    | Terminal comum, Claude Code e Codex                                                   |
 | Banco       | PostgreSQL, MySQL e MongoDB: tabelas, editor de consultas e IA que escreve a consulta |
-| Docker      | Containers, logs, imagens e volumes                                                   |
-| Redes       | Quais containers estão em cada rede, com IP e portas                                  |
+| Docker      | Containers, métricas, logs, imagens, volumes, redes e integrações                                                   |
 | Arquitetura | Diagrama do que existe, rascunho editável e modelos prontos                           |
 | Conceitos   | Resumos e checklists, com o progresso salvo por projeto                               |
 | Kafka       | Tópicos, mensagens e atraso dos grupos, mais uma trilha com simulador                 |

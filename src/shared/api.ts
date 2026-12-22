@@ -9,7 +9,15 @@ import type {
   QueryResult,
   SchemaTable
 } from './database'
-import type { Container, ContainerAction, DockerInventory, DockerNetwork } from './docker'
+import type {
+  Usage,
+  Report,
+  Operation,
+  Container,
+  ContainerAction,
+  DockerInventory,
+  DockerNetwork
+} from './docker'
 import type { KafkaMessage, KafkaOverview, NewKafkaMessage, NewKafkaTopic } from './kafka'
 import type {
   AgentId,
@@ -66,6 +74,9 @@ export interface Api {
     inspect(endpoint: RedisEndpoint, key: string): KeyInfo
   }
   docker: {
+    usage(): Usage[]
+    report(key: Report): string
+    execute(input: Operation): string
     containers(projectId: string): Container[]
     logs(containerId: string): string
     act(containerId: string, action: ContainerAction): null
@@ -126,7 +137,7 @@ export const METHODS = {
   terminal: ['open'],
   database: ['all', 'list', 'suggest', 'save', 'remove', 'test', 'schema', 'run'],
   redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
-  docker: ['containers', 'logs', 'act', 'inventory', 'networks'],
+  docker: ['usage', 'report', 'execute', 'containers', 'logs', 'act', 'inventory', 'networks'],
   architecture: ['detected', 'draft', 'saveDraft'],
   checklists: ['done', 'save'],
   kafka: ['brokers', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],

@@ -1,3 +1,6 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { reports, type Report, type Usage, type Operation } from '../../../../shared/docker'
 import type {
   Container,
   ContainerAction,
@@ -13,6 +16,7 @@ interface PsRow {
   ID: string
   Names: string
   Image: string
+  Labels?: string
   State: string
   Status: string
   Ports: string
@@ -45,6 +49,10 @@ export async function listContainers(projectPath?: string): Promise<Container[]>
       id: row.ID,
       name: row.Names,
       image: row.Image,
+      group: row.Labels?.split(',')
+        .find((l) => l.startsWith('com.docker.compose.project='))
+        ?.split('=')[1],
+      state: row.State,
       running: row.State === 'running',
       status: row.Status,
       ports: publishedPorts(row.Ports),
@@ -115,4 +123,72 @@ export async function listNetworks(projectPath?: string): Promise<DockerNetwork[
       }))
     }))
     .sort((a, b) => b.containers.length - a.containers.length || a.name.localeCompare(b.name))
+}
+
+export function parseUsage(output: string): Usage[] {
+  return parseJsonLines<Record<string, string>>(output).map((row) => {
+    const memory = (row.MemUsage || row.MemUsageBytes || row.PrivateWorkingSet || '—')
+      .split('/')[0]
+      .trim()
+    const [, value, unit] = memory.match(/^([\d.]+)\s*([kmgt]?i?b)$/i) ?? []
+    const exponent = 'bkmgt'.indexOf(unit?.[0].toLowerCase())
+    return {
+      name: row.Name,
+      cpu: parseFloat(row.CPUPerc) || 0,
+      memory,
+      bytes: value ? Number(value) * (/i/i.test(unit) ? 1024 : 1000) ** exponent : 0,
+      net: row.NetIO
+    }
+  })
+}
+export async function usage(): Promise<Usage[]> {
+  return parseUsage(
+    await dockerOrFail(['stats', '--no-stream', '--format', '{{json .}}'], { timeout: 15000 })
+  )
+}
+export async function report(key: unknown): Promise<string> {
+  if (typeof key !== 'string' || !Object.hasOwn(reports, key))
+    throw new UserError('Consulta desconhecida.')
+  const args = [...reports[key as Report]]
+  if (args[0] !== 'get') return dockerOrFail(args, { timeout: 30000 })
+  try {
+    const run = promisify(execFile)
+    const opts = { timeout: 15000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }
+    const context = (await run('kubectl', ['config', 'current-context'], opts)).stdout.trim()
+    const res = await run('kubectl', [...args, '--context', context, '--request-timeout=10s'], opts)
+    return 'Contexto: ' + context + '\n\n' + (res.stdout || res.stderr)
+  } catch (e) {
+    const err = e as { stderr?: string }
+    throw new UserError(err.stderr?.trim() || 'Confira a instalação do kubectl e o contexto atual.')
+  }
+}
+export function argumentsFor(op: Operation): string[] {
+  switch (op.type) {
+    case 'run':
+      return [
+        'run',
+        '-d',
+        ...(op.name ? ['--name', op.name] : []),
+        ...(op.host ? ['-p', '127.0.0.1:' + op.host + ':' + op.port] : []),
+        op.value
+      ]
+    case 'build':
+      return ['build', '-t', op.value, '.']
+    case 'model':
+      return ['model', 'pull', op.value]
+    case 'pull':
+      return ['pull', op.value]
+    case 'removeImage':
+      return ['image', 'rm', op.value]
+    case 'removeNetwork':
+      return ['network', 'rm', op.value]
+    case 'removeVolume':
+      return ['volume', 'rm', op.value]
+    default:
+      return [op.type, 'create', op.value]
+  }
+}
+export async function execute(op: Operation, cwd?: string): Promise<string> {
+  const output = await dockerOrFail(argumentsFor(op), { cwd, timeout: 900000 })
+  return output.trim().split('\n').pop() || 'Concluído.'
 }

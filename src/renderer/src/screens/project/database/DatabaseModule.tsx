@@ -1,3 +1,4 @@
+import { matches } from '../../../lib/search'
 import { LOCAL } from '@shared/workspace'
 import {
   type Ref,
@@ -33,11 +34,19 @@ export function DatabaseModule({
   control
 }: DatabaseModuleProps): React.JSX.Element {
   const api = window.devforge.database
-  const connections = useRemote(useCallback(() => api.list(projectId), [api, projectId]))
+  const connections = useRemote(
+    useCallback(() => (projectId === LOCAL ? api.all() : api.list(projectId)), [api, projectId])
+  )
   const suggestion = useRemote(useCallback(() => api.suggest(projectId), [api, projectId]))
-  const [chosenId, setChosenId] = useState<string | null>(initialId ?? null)
+  const [chosenId, choose] = useState<string | null>(initialId ?? null)
+  const [opened, setOpened] = useState<string[]>(initialId ? [initialId] : [])
+  const [filter, setFilter] = useState('')
+  const setChosenId = useCallback((id: string | null): void => {
+    choose(id)
+    if (id) setOpened((old) => (old.includes(id) ? old : [...old, id]))
+  }, [])
   const [editing, setEditing] = useState<Connection | 'new' | null>(create ? 'new' : null)
-  const [revision, setRevision] = useState(0)
+  const [revision, setRevision] = useState<Record<string, number>>({})
 
   useImperativeHandle(
     control,
@@ -50,66 +59,124 @@ export function DatabaseModule({
         }
       }
     }),
-    []
+    [setChosenId]
   )
   const list = connections.data ?? []
-  const current = chosenId
-    ? list.find((item) => item.id === chosenId)
-    : projectId === LOCAL
-      ? undefined
-      : list[0]
-
+  const current = list.find((c) => c.id === chosenId)
+  const visible = list.filter((c) => matches(filter, c.name, c.host, c.port, c.database, c.kind))
   const saved = async (connection: Connection): Promise<void> => {
     await connections.reload()
     setChosenId(connection.id)
-    setRevision((value) => value + 1)
+    setRevision((old) => ({ ...old, [connection.id]: (old[connection.id] ?? 0) + 1 }))
     setEditing(null)
   }
 
   return (
     <>
-      <div className="toolbar">
-        {list.length > 0 && (
-          <label className="inline-field">
-            Conexão
-            <select value={current?.id ?? ''} onChange={(event) => setChosenId(event.target.value)}>
-              {!current && (
-                <option value="" disabled>
-                  Selecione uma conexão
-                </option>
-              )}
-              {list.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                  {item.readOnly ? ' (somente leitura)' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {current && (
-          <button className="button small" onClick={() => setEditing(current)}>
-            Editar
-          </button>
-        )}
-        {current && (
-          <span className="path">
-            {current.host}:{current.port}/{current.database}
-          </span>
-        )}
-        {list.length > 0 && (
-          <button className="button small" onClick={() => setEditing('new')}>
+      <ErrorBox>{connections.error}</ErrorBox>
+      {list.length > 0 && (
+        <div className="toolbar">
+          {current ? (
+            <>
+              <button className="button small" onClick={() => choose(null)}>
+                Conexões
+              </button>
+              <strong>{current.name}</strong>
+              <span className="path">
+                {current.kind} · {current.host}:{current.port}/{current.database}
+                {current.readOnly ? ' · Somente leitura' : ''}
+              </span>
+              <button
+                className="button small"
+                onClick={() => {
+                  if (confirm('Salvar alterações fechará as abas desta conexão. Continuar?'))
+                    setEditing(current)
+                }}
+              >
+                Editar
+              </button>
+            </>
+          ) : (
+            <input
+              type="search"
+              className="grow"
+              aria-label="Buscar conexão"
+              placeholder="Nome, banco, host ou porta"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          )}
+          <button className="button small primary" onClick={() => setEditing('new')}>
             Nova conexão
           </button>
-        )}
-      </div>
-      <ErrorBox>{connections.error}</ErrorBox>
-      {connections.data && list.length > 0 && !current && (
-        <p className="hint">
-          {chosenId
-            ? 'A conexão escolhida não está disponível. Selecione outra acima.'
-            : 'Escolha uma conexão acima para carregar as tabelas.'}
-        </p>
+        </div>
+      )}
+      {opened.length > 0 && (
+        <div className="query-tabs">
+          {opened
+            .map((id) => list.find((c) => c.id === id))
+            .map(
+              (c) =>
+                c && (
+                  <div key={c.id} className={current?.id === c.id ? 'selected' : ''}>
+                    <button
+                      title={c.host + ':' + c.port + '/' + c.database}
+                      onClick={() => choose(c.id)}
+                    >
+                      {c.name}
+                    </button>
+                    <button
+                      aria-label={'Fechar ' + c.name}
+                      onClick={() => {
+                        if (confirm('Fechar ' + c.name + ' e descartar as abas de consulta?')) {
+                          setOpened((ids) => ids.filter((id) => id !== c.id))
+                          if (current?.id === c.id) choose(null)
+                        }
+                      }}
+                    >
+                      ×
+                    </button>
+                  </div>
+                )
+            )}
+        </div>
+      )}
+      {!current && list.length > 0 && (
+        <>
+          <p className="hint">
+            Abra uma conexão para consultar o esquema. As abas ficam disponíveis durante a sessão.
+          </p>
+          <ul className="list">
+            {visible.map((c) => (
+              <li key={c.id}>
+                <div className="grow">
+                  <strong>{c.name}</strong>
+                  <span className="path">
+                    {c.kind} · {c.host}:{c.port}/{c.database}
+                    {c.readOnly ? ' · Somente leitura' : ''}
+                  </span>
+                </div>
+                <Test connection={c} />
+                <button
+                  className="button small"
+                  onClick={() => {
+                    if (
+                      !opened.includes(c.id) ||
+                      confirm('Salvar alterações fechará as abas desta conexão. Continuar?')
+                    )
+                      setEditing(c)
+                  }}
+                >
+                  Editar
+                </button>
+                <button className="button small accent" onClick={() => setChosenId(c.id)}>
+                  Abrir
+                </button>
+              </li>
+            ))}
+          </ul>
+          {!visible.length && <p>Nenhuma conexão encontrada.</p>}
+        </>
       )}
       {connections.data && list.length === 0 && (
         <div className="empty">
@@ -128,17 +195,20 @@ export function DatabaseModule({
           </button>
         </div>
       )}
-      {current && (
-        <Workbench
-          key={`${current.id}:${revision}`}
-          projectId={projectId}
-          connection={current}
-          agent={agent}
-        />
-      )}
+      {list
+        .filter((c) => opened.includes(c.id))
+        .map((c) => (
+          <div
+            className="db-session"
+            hidden={current?.id !== c.id}
+            key={c.id + ':' + (revision[c.id] ?? 0)}
+          >
+            <Workbench connection={c} projectId={projectId} agent={agent} />
+          </div>
+        ))}
       {editing && (
         <ConnectionForm
-          projectId={projectId}
+          projectId={editing === 'new' ? projectId : editing.projectId}
           connection={editing === 'new' ? null : editing}
           // A sugestão serve para a primeira conexão; as próximas são de outros ambientes
           suggestion={list.length === 0 ? suggestion.data : null}
@@ -155,6 +225,28 @@ export function DatabaseModule({
   )
 }
 
+function Test({ connection }: { connection: Connection }): React.JSX.Element {
+  const action = useAction()
+  const [status, setStatus] = useState('')
+  return (
+    <>
+      <span role="status" className="hint">
+        {action.error || status}
+      </span>
+      <button
+        disabled={action.busy}
+        className="button small"
+        onClick={async () => {
+          setStatus('')
+          const res = await action.run(window.devforge.database.test(connection))
+          if (res) setStatus(res.value)
+        }}
+      >
+        {action.busy ? 'Testando…' : 'Testar'}
+      </button>
+    </>
+  )
+}
 interface WorkbenchProps {
   projectId: string
   connection: Connection
@@ -174,14 +266,16 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
         table.columns.some((column) => column.name.toLowerCase().includes(term))
     )
   }, [schema.data, filter])
-  type Tab = { id: number; text: string; result: QueryResult | null }
+  type Page = { table: SchemaTable; index: number }
+  const [history, setHistory] = useState<string[]>([])
+  type Tab = { more?: boolean; page?: Page; id: number; text: string; result: QueryResult | null }
   const next = useRef(2)
   const [tabs, setTabs] = useState<Tab[]>([{ id: 1, text: '', result: null }])
   const [active, setActive] = useState(1)
-  const { text, result } = tabs.find((tab) => tab.id === active)!
+  const { text, result, page, more } = tabs.find((tab) => tab.id === active)!
   const update = (patch: Partial<Tab>, target = active): void =>
     setTabs((list) => list.map((tab) => (tab.id === target ? { ...tab, ...patch } : tab)))
-  const setText = (value: string): void => update({ text: value })
+  const setText = (value: string): void => update({ text: value, page: undefined })
   const add = (value = ''): number => {
     const id = next.current++
     setTabs((list) => [...list, { id, text: value, result: null }])
@@ -221,7 +315,7 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
     return done
   }
 
-  const run = async (query: string, target = active): Promise<void> => {
+  const run = async (query: string, target = active, navigation?: Page): Promise<void> => {
     if (action.busy) return
     if (
       kind !== 'mongo' &&
@@ -233,12 +327,20 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
     ) {
       return
     }
-    update({ result: null }, target)
+    const paging = navigation ?? (query === text ? page : undefined)
+    // Leia uma linha extra apenas no navegador de tabelas para detectar a última página.
+    const statement = paging ? browseQuery(paging.table, kind, paging.index, true) : query
+    update({ result: null, page: paging }, target)
     const done = await cancellable((requestId) =>
-      window.devforge.database.run(id, query, requestId)
+      window.devforge.database.run(id, statement, requestId)
     )
     if (!done) return
-    update({ result: done.value }, target)
+    const more = !!paging && done.value.rows.length > 100
+    update(
+      { result: more ? { ...done.value, rows: done.value.rows.slice(0, 100) } : done.value, more },
+      target
+    )
+    setHistory((old) => [query, ...old.filter((q) => q !== query)].slice(0, 30))
     if (done.value.affected !== null) void schema.reload()
   }
 
@@ -256,15 +358,12 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
     }
   }
 
-  const browse = (table: SchemaTable): void => {
-    const query = browseQuery(table, kind)
-    if (text.trim() && text !== query) void run(query, add(query))
-    else {
-      setText(query)
-      void run(query)
-    }
+  const browse = (table: SchemaTable, index = 0, replace = false): void => {
+    const query = browseQuery(table, kind, index)
+    const target = !replace && text.trim() && text !== query ? add(query) : active
+    update({ text: query }, target)
+    void run(query, target, kind === 'mongo' ? undefined : { table, index })
   }
-
   return (
     <div className="workbench">
       <aside className="panel tables" aria-label="Tabelas">
@@ -294,7 +393,10 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
           {visibleTables?.map((table) => (
             <details key={`${table.schema}.${table.name}`}>
               <summary>
-                <span title={`${table.schema}.${table.name}`}>{table.name}</span>
+                <span title={`${table.schema}.${table.name}`}>
+                  {kind === 'postgres' && table.schema !== 'public' ? table.schema + '.' : ''}
+                  {table.name}
+                </span>
                 {table.type === 'view' && <small>view</small>}
               </summary>
               <button className="text-button" disabled={action.busy} onClick={() => browse(table)}>
@@ -376,6 +478,51 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
           >
             Rodar
           </button>
+          {history.length > 0 && (
+            <select
+              aria-label="Histórico de consultas"
+              disabled={action.busy}
+              value=""
+              onChange={(e) => add(history[Number(e.target.value)])}
+            >
+              <option disabled value="">
+                Histórico
+              </option>
+              {history.map((q, i) => (
+                <option key={i} value={i}>
+                  {q.slice(0, 80)}
+                </option>
+              ))}
+            </select>
+          )}
+          {kind !== 'mongo' && (
+            <button
+              className="button small"
+              disabled={action.busy || !/^\s*select\b/i.test(text)}
+              onClick={() => void run('EXPLAIN ' + text)}
+            >
+              Plano
+            </button>
+          )}
+          {page && (
+            <>
+              <button
+                className="button small"
+                disabled={!page.index || action.busy}
+                onClick={() => browse(page.table, page.index - 1, true)}
+              >
+                Anterior
+              </button>
+              <span>Página {page.index + 1}</span>
+              <button
+                className="button small"
+                disabled={action.busy || !result || !more}
+                onClick={() => browse(page.table, page.index + 1, true)}
+              >
+                Próxima
+              </button>
+            </>
+          )}
           {pending && (
             <button
               className="button small"
@@ -384,11 +531,13 @@ function Workbench({ projectId, connection, agent }: WorkbenchProps): React.JSX.
               Cancelar
             </button>
           )}
-          <span className="hint">
-            {action.busy
-              ? 'Trabalhando…'
-              : 'Ctrl+Enter roda. Selecione um trecho para rodar só ele.'}
-          </span>
+          {!page && (
+            <span className="hint">
+              {action.busy
+                ? 'Trabalhando…'
+                : 'Ctrl+Enter roda. Selecione um trecho para rodar só ele.'}
+            </span>
+          )}
         </div>
         <ErrorBox>{action.error}</ErrorBox>
         {result && <ResultTable key={active} result={result} />}

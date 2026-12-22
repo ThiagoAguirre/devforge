@@ -11,7 +11,7 @@ import { ConceptsModule } from './project/ConceptsModule'
 import { DatabaseModule } from './project/database/DatabaseModule'
 import { DockerModule } from './project/DockerModule'
 import { KafkaModule } from './project/kafka/KafkaModule'
-import { NetworksModule } from './project/NetworksModule'
+
 import { RedisModule } from './project/RedisModule'
 import { Overview } from './project/Overview'
 import { TerminalPanel, type TerminalTab } from './project/TerminalPanel'
@@ -19,12 +19,12 @@ import { TerminalPanel, type TerminalTab } from './project/TerminalPanel'
 const REFRESH_MS = 5000
 
 const MODULES = [
-  { id: 'overview', label: 'Visão geral', icon: 'overview' },
+  { id: 'overview', label: 'Visão geral', icon: 'folder' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal' },
   { id: 'database', label: 'Banco de dados', icon: 'database' },
   { id: 'redis', label: 'Redis', icon: 'redis' },
   { id: 'docker', label: 'Docker', icon: 'docker' },
-  { id: 'networks', label: 'Redes', icon: 'network' },
+
   { id: 'architecture', label: 'Arquitetura', icon: 'architecture' },
   { id: 'concepts', label: 'Conceitos', icon: 'book' },
   { id: 'kafka', label: 'Kafka', icon: 'kafka' },
@@ -128,7 +128,7 @@ export function ProjectScreen({
               <div className="module">
                 {active === 'redis' && <RedisModule projectId={projectId} />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
-                {active === 'networks' && <NetworksModule projectId={projectId} />}
+
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}
                 {active === 'concepts' && <ConceptsModule projectId={projectId} />}
                 {active === 'kafka' && <KafkaModule projectId={projectId} />}
