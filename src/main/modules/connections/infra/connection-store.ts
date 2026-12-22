@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { safeStorage } from 'electron'
 import type { Connection, ConnectionFields } from '../../../../shared/connections'
+import { PLAIN_KAFKA } from '../../../../shared/kafka'
 import { UserError } from '../../../core/errors'
 
 interface Row {
@@ -43,7 +44,7 @@ export class ConnectionStore {
     }
   }
 
-  /** `password` é null nas conexões que não usam senha, como Kafka e AWS. */
+  /** `password` é null nas conexões que não usam senha, como AWS. */
   save(
     id: string,
     projectId: string | null,
@@ -78,8 +79,12 @@ export class ConnectionStore {
   }
 }
 
+/** Conexões Kafka antigas só tinham o endereço. */
+const withDefaults = (fields: ConnectionFields): ConnectionFields =>
+  fields.kind === 'kafka' ? { ...PLAIN_KAFKA, ...fields } : fields
+
 const toConnection = (row: Row): Connection => ({
-  ...(JSON.parse(row.fields) as ConnectionFields),
+  ...withDefaults(JSON.parse(row.fields) as ConnectionFields),
   id: row.id,
   projectId: row.project_id,
   passwordSaved: row.password !== null

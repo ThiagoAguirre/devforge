@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { NODE_KINDS } from '../../shared/architecture'
 import { GROUP_KINDS } from '../../shared/diagram'
+import { HTTP_BODIES, HTTP_METHODS } from '../../shared/http'
+import { KAFKA_LOGINS } from '../../shared/kafka'
 
 export const redisEndpoint = z.object({
   host: z
@@ -30,8 +32,13 @@ export const projectId = z.uuid()
 export const agentId = z.enum(['claude', 'codex'])
 
 export const terminalOpen = z.tuple([
-  projectId,
-  z.union([z.literal('shell'), agentId, z.string().regex(/^run:[a-z-]+$/)]),
+  projectId.nullable(),
+  z.union([
+    z.literal('shell'),
+    agentId,
+    z.string().regex(/^run:[a-z-]+$/),
+    z.string().regex(/^container:[a-zA-Z0-9][\w.-]*$/)
+  ]),
   z.boolean().default(false)
 ])
 
@@ -55,6 +62,13 @@ export const queryRun = z.tuple([
 export const containerId = z.string().regex(/^[a-zA-Z0-9][\w.-]*$/)
 
 export const containerAction = z.enum(['start', 'stop', 'restart', 'pause', 'unpause', 'rm'])
+
+export const composeStack = z
+  .string()
+  .regex(/^[a-z0-9][a-z0-9_-]*$/)
+  .nullable()
+
+export const composeAction = z.enum(['up', 'build', 'pull', 'start', 'stop', 'restart', 'down'])
 
 const elementId = z.string().min(1).max(200)
 const side = z.enum(['top', 'right', 'bottom', 'left']).optional()
@@ -117,6 +131,10 @@ export const brokers = z
   .trim()
   .regex(/^[\w.-]+:\d+(\s*,\s*[\w.-]+:\d+)*$/, 'Use o formato servidor:porta, como localhost:9092.')
 
+const ssl = z.enum(['off', 'verify', 'insecure'])
+
+export const kafkaSource = z.union([z.object({ connectionId: z.uuid() }), z.object({ brokers })])
+
 export const topicName = z
   .string()
   .trim()
@@ -139,9 +157,46 @@ export const awsSettings = z.object({
 })
 
 export const awsTarget = z.object({
-  service: z.enum(['ec2', 'rds', 'lambda']),
+  service: z.enum([
+    'ec2',
+    'ecs',
+    'lambda',
+    'rds',
+    'dynamodb',
+    'sqs',
+    'sns',
+    'apigateway',
+    'cloudfront'
+  ]),
   id: z.string().min(1).max(300)
 })
+
+export const awsLogs = z.tuple([
+  awsSettings,
+  z.string().regex(/^[\w./#-]{1,512}$/),
+  z.string().trim().max(200)
+])
+
+const httpPairs = z
+  .array(z.object({ name: z.string().max(200), value: z.string().max(20_000) }))
+  .max(100)
+
+const httpRequest = z.object({
+  id: z.uuid(),
+  name: z.string().trim().max(120),
+  method: z.enum(HTTP_METHODS),
+  url: z.string().trim().max(8000),
+  headers: httpPairs,
+  bodyType: z.enum(HTTP_BODIES.map((item) => item.id)),
+  body: z.string().max(2_000_000)
+})
+
+export const httpCollection = z.object({
+  requests: z.array(httpRequest).max(500),
+  variables: httpPairs
+})
+
+export const httpSend = z.tuple([httpRequest, httpPairs, uuid])
 
 export const question = z.object({
   projectId: projectId.nullable(),
@@ -164,7 +219,7 @@ export const connection = z.discriminatedUnion('kind', [
     host: z
       .string()
       .trim()
-      .regex(/^[\w.:-]+$/, 'O servidor deve ser só o endereço, como localhost.'),
+      .regex(/^[\w.:-]+(,[\w.:-]+)*$/, 'O servidor deve ser só o endereço, como localhost.'),
     port: z
       .int('A porta deve ser um número.')
       .min(1, 'Porta inválida.')
@@ -172,10 +227,25 @@ export const connection = z.discriminatedUnion('kind', [
     user: z.string().max(200),
     password: z.string().max(2000).optional(),
     database: z.string().trim().max(200),
-    ssl: z.enum(['off', 'verify', 'insecure']),
-    readOnly: z.boolean()
+    ssl,
+    readOnly: z.boolean(),
+    mongo: z
+      .object({
+        srv: z.boolean(),
+        authSource: z.string().trim().max(200),
+        replicaSet: z.string().trim().max(200)
+      })
+      .optional()
   }),
-  z.object({ ...connectionBase, kind: z.literal('kafka'), brokers }),
+  z.object({
+    ...connectionBase,
+    kind: z.literal('kafka'),
+    brokers,
+    login: z.enum(KAFKA_LOGINS.map((item) => item.id)),
+    user: z.string().trim().max(200),
+    password: z.string().max(2000).optional(),
+    ssl
+  }),
   z.object({ ...connectionBase, kind: z.literal('aws'), ...awsSettings.shape })
 ])
 

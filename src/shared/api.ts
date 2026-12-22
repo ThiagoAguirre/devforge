@@ -1,11 +1,20 @@
 import type { RedisEndpoint, RedisProfile, KeyPage, KeyInfo } from './redis'
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
-import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
+import type {
+  AwsLogLine,
+  AwsMetric,
+  AwsMetricTarget,
+  AwsOverview,
+  AwsSettings,
+  CostReport
+} from './aws'
 import type { Connection, ConnectionInput } from './connections'
 import type { Diagram } from './diagram'
 import type { ConnectionSuggestion, QueryResult, SchemaTable } from './database'
 import type {
+  ComposeAction,
+  ComposeStack,
   Report,
   Usage,
   Operation,
@@ -14,7 +23,20 @@ import type {
   DockerInventory,
   DockerNetwork
 } from './docker'
-import type { KafkaMessage, KafkaOverview, NewKafkaMessage, NewKafkaTopic } from './kafka'
+import type {
+  HttpCollection,
+  HttpPair,
+  HttpRequest,
+  HttpResponse,
+  SavedHttpCollection
+} from './http'
+import type {
+  KafkaMessage,
+  KafkaOverview,
+  KafkaSource,
+  NewKafkaMessage,
+  NewKafkaTopic
+} from './kafka'
 import type {
   Project,
   ProjectOverview,
@@ -41,8 +63,8 @@ export interface Api {
     changeFolder(projectId: string): Project | null
   }
   terminal: {
-    /** Continua o terminal já aberto, ou começa outro */
-    open(projectId: string, target: TerminalTarget, restart?: boolean): TerminalSnapshot
+    /** Continua o terminal já aberto, ou começa outro. Fora de um projeto, só em containers */
+    open(projectId: string | null, target: TerminalTarget, restart?: boolean): TerminalSnapshot
   }
   connections: {
     /** Todas, com e sem projeto */
@@ -72,6 +94,10 @@ export interface Api {
     logs(containerId: string): string
     act(containerId: string, action: ContainerAction): null
     inventory(): DockerInventory
+    /** O do projeto primeiro, mesmo parado, e os outros que o Docker conhece */
+    stacks(projectId: string | null): ComposeStack[]
+    /** `stack` null é o ambiente do projeto. Volumes nunca são apagados */
+    compose(projectId: string | null, stack: string | null, action: ComposeAction): null
     networks(projectId: string | null): DockerNetwork[]
   }
   architecture: {
@@ -87,14 +113,14 @@ export interface Api {
     save(projectId: string | null, done: string[]): null
   }
   kafka: {
-    /** Endereço salvo ou deduzido do Docker Compose */
-    brokers(projectId: string): string
-    /** Lê tópicos e grupos. Com projeto, lembra o endereço para a próxima vez */
-    connect(brokers: string, projectId: string | null): KafkaOverview
-    createTopic(brokers: string, topic: NewKafkaTopic): null
-    produce(brokers: string, message: NewKafkaMessage): null
+    /** O último usado no projeto, ou o endereço deduzido do Docker Compose */
+    source(projectId: string): KafkaSource
+    /** Lê tópicos e grupos. Com projeto, lembra a origem para a próxima vez */
+    connect(source: KafkaSource, projectId: string | null): KafkaOverview
+    createTopic(source: KafkaSource, topic: NewKafkaTopic): null
+    produce(source: KafkaSource, message: NewKafkaMessage): null
     /** Últimas mensagens de um tópico, sem alterar grupos existentes */
-    messages(brokers: string, topic: string): KafkaMessage[]
+    messages(source: KafkaSource, topic: string): KafkaMessage[]
     /** Acrescenta um broker ao arquivo do Docker Compose; devolve o nome do arquivo */
     addToCompose(projectId: string): string
   }
@@ -104,8 +130,16 @@ export interface Api {
     /** Com projeto, lembra perfil e região para a próxima vez */
     overview(settings: AwsSettings, projectId: string | null): AwsOverview
     metric(settings: AwsSettings, target: AwsMetricTarget): AwsMetric
+    /** Última hora de um grupo do CloudWatch, da linha mais nova para a mais antiga */
+    logs(settings: AwsSettings, group: string, filter: string): AwsLogLine[]
     /** Cada chamada custa US$ 0,01 na conta da pessoa */
     costs(settings: AwsSettings): CostReport
+  }
+  http: {
+    collection(projectId: string | null): SavedHttpCollection
+    /** Guarda cifrado: endereços, cabeçalhos e corpos costumam ter senhas e tokens */
+    save(projectId: string | null, collection: HttpCollection): null
+    send(request: HttpRequest, variables: HttpPair[], requestId: string): HttpResponse
   }
   ai: {
     ask(question: AiQuestion, requestId: string): AiAnswer
@@ -123,11 +157,23 @@ export const METHODS = {
   connections: ['list', 'save', 'remove', 'test'],
   database: ['suggest', 'schema', 'run'],
   redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
-  docker: ['usage', 'report', 'execute', 'containers', 'logs', 'act', 'inventory', 'networks'],
+  docker: [
+    'usage',
+    'report',
+    'execute',
+    'containers',
+    'logs',
+    'act',
+    'inventory',
+    'stacks',
+    'compose',
+    'networks'
+  ],
   architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram'],
   checklists: ['done', 'save'],
-  kafka: ['brokers', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
-  aws: ['profiles', 'settings', 'overview', 'metric', 'costs'],
+  kafka: ['source', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
+  aws: ['profiles', 'settings', 'overview', 'metric', 'logs', 'costs'],
+  http: ['collection', 'save', 'send'],
   ai: ['ask'],
   requests: ['cancel']
 } as const satisfies { [G in keyof Api]: Names<Api[G]> }

@@ -10,6 +10,7 @@ import { AwsModule } from '../modules/AwsModule'
 import { ConceptsModule } from '../modules/ConceptsModule'
 import { DatabaseModule } from '../modules/database/DatabaseModule'
 import { RedisModule } from '../modules/RedisModule'
+import { HttpModule } from '../modules/http/HttpModule'
 import { DockerModule } from '../modules/DockerModule'
 import { KafkaModule } from '../modules/kafka/KafkaModule'
 import { Overview } from '../modules/Overview'
@@ -23,6 +24,7 @@ const MODULES = [
   { id: 'database', label: 'Banco de dados', icon: 'database', group: 'Dados' },
   { id: 'redis', label: 'Redis', icon: 'redis', group: 'Dados' },
   { id: 'kafka', label: 'Kafka', icon: 'kafka', group: 'Dados' },
+  { id: 'http', label: 'Cliente HTTP', icon: 'code', group: 'Dados' },
   { id: 'docker', label: 'Docker', icon: 'docker', group: 'Infraestrutura' },
   { id: 'aws', label: 'AWS', icon: 'cloud', group: 'Infraestrutura' },
   { id: 'architecture', label: 'Arquitetura', icon: 'architecture', group: 'Arquitetura' },
@@ -112,6 +114,7 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
                 {active === 'redis' && <RedisModule projectId={projectId} />}
+                {active === 'http' && <HttpModule projectId={projectId} />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}
                 {active === 'concepts' && <ConceptsModule projectId={projectId} />}

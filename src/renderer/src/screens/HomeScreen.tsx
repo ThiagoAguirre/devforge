@@ -3,6 +3,7 @@ import { Sidebar } from '../components/Sidebar'
 import { ArchitectureModule } from '../modules/architecture/ArchitectureModule'
 import { ConceptsModule } from '../modules/ConceptsModule'
 import { RedisModule } from '../modules/RedisModule'
+import { HttpModule } from '../modules/http/HttpModule'
 import { DockerModule } from '../modules/DockerModule'
 import { Learn } from '../modules/kafka/Learn'
 import { Start } from './Start'
@@ -10,6 +11,7 @@ import { Start } from './Start'
 const SECTIONS = [
   { id: 'start', label: 'Início', icon: 'overview', title: '' },
   { id: 'redis', label: 'Redis', icon: 'redis', group: 'Dados', title: 'Redis' },
+  { id: 'http', label: 'Cliente HTTP', icon: 'code', group: 'Dados', title: 'Cliente HTTP' },
   {
     id: 'docker',
     label: 'Docker',
@@ -57,6 +59,7 @@ export function HomeScreen(props: HomeScreenProps): React.JSX.Element {
           </header>
           <div className="module">
             {section === 'redis' && <RedisModule projectId={null} />}
+            {section === 'http' && <HttpModule projectId={null} />}
             {section === 'docker' && <DockerModule projectId={null} />}
             {section === 'architecture' && <ArchitectureModule projectId={null} />}
             {section === 'concepts' && <ConceptsModule projectId={null} />}

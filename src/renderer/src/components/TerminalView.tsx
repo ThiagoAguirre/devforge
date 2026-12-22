@@ -4,7 +4,8 @@ import { Terminal } from '@xterm/xterm'
 import type { TerminalDataEvent, TerminalTarget } from '@shared/types'
 
 interface TerminalViewProps {
-  projectId: string
+  /** null só para terminais de containers */
+  projectId: string | null
   target: TerminalTarget
 }
 

@@ -13,12 +13,15 @@ export function iconOf({ kind }: Connection): IconName {
 export function describe(connection: Connection): string {
   switch (connection.kind) {
     case 'kafka':
-      return connection.brokers
+      return [connection.brokers, connection.login !== 'none' && connection.user]
+        .filter(Boolean)
+        .join(' · ')
     case 'aws':
       return [connection.profile || 'perfil padrão', connection.region].join(' · ')
     default: {
-      const { host, port, database, readOnly } = connection
-      return `${host}:${port}${database && `/${database}`}${readOnly ? ' · somente leitura' : ''}`
+      const { host, port, database, readOnly, mongo } = connection
+      const address = mongo?.srv || host.includes(',') ? host : `${host}:${port}`
+      return `${address}${database && `/${database}`}${readOnly ? ' · somente leitura' : ''}`
     }
   }
 }

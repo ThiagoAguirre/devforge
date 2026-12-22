@@ -1,8 +1,10 @@
 import { mkdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import type { Handlers } from '../../shared/api'
 import type { AwsSettings } from '../../shared/aws'
+import { PLAIN_KAFKA, type KafkaSource } from '../../shared/kafka'
 import { UserError } from '../core/errors'
 import type { Requests } from '../core/requests'
 import { findAgent } from '../modules/ai/infra/agent-detector'
@@ -12,18 +14,24 @@ import { DiagramStore } from '../modules/architecture/application/diagram-store'
 import { detectGraph } from '../modules/architecture/infra/graph-builder'
 import * as redis from '../modules/redis/client'
 import * as aws from '../modules/aws/infra/aws-client'
+import { readLogs } from '../modules/aws/infra/aws-logs'
+import { readMetric } from '../modules/aws/infra/aws-metrics'
 import type { ConnectionService } from '../modules/connections/application/connection-service'
 import type { DatabaseService } from '../modules/database/application/database-service'
 import type { Credentials } from '../modules/database/domain/driver'
 import { suggestConnection } from '../modules/database/domain/suggest-connection'
 import { readComposeFile } from '../modules/docker/infra/compose-reader'
+import { actOnStack, listStacks } from '../modules/docker/infra/compose-stacks'
 import * as engine from '../modules/docker/infra/docker-engine'
+import { HttpStore } from '../modules/http/infra/http-store'
+import { sendHttp } from '../modules/http/infra/http-client'
 import * as kafka from '../modules/kafka/infra/kafka-client'
 import { addKafkaToCompose, detectBroker, LOCAL_BROKER } from '../modules/kafka/infra/kafka-compose'
 import { buildOverview } from '../modules/projects/application/project-overview'
 import type { ProjectService } from '../modules/projects/application/project-service'
 import { detectRunCommands } from '../modules/projects/infra/run-commands'
 import { HOME_SCOPE, type SettingsStore } from '../modules/settings/infra/settings-store'
+import { containerCommand, shellCommand } from '../modules/terminal/domain/commands'
 import type { TerminalManager } from '../modules/terminal/infra/terminal-manager'
 import * as schemas from './schemas'
 
@@ -67,14 +75,18 @@ async function commandFor(path: string, target: string): Promise<string | null> 
 export function createHandlers(services: Services): Handlers {
   const { projects, terminals, requests, settings, databases, connections } = services
   const diagrams = new DiagramStore(settings)
+  const httpStore = new HttpStore(settings)
   const project = (id: unknown): ReturnType<ProjectService['get']> =>
     projects.get(schemas.projectId.parse(id))
 
   /** null é a tela inicial, fora de qualquer projeto. */
   const scope = (id: unknown): string => (id === null ? HOME_SCOPE : project(id).id)
   const folder = (id: unknown): string | null => (id === null ? null : project(id).path)
-  const brokerList = (address: unknown): string[] =>
-    kafka.splitBrokers(schemas.brokers.parse(address))
+  const kafkaAccess = (input: unknown): kafka.KafkaAccess => {
+    const source = schemas.kafkaSource.parse(input)
+    if ('connectionId' in source) return connections.kafka(source.connectionId)
+    return { ...PLAIN_KAFKA, brokers: source.brokers, password: '' }
+  }
   const databaseOf = (id: unknown): Credentials => {
     const { connection, password } = connections.database(schemas.uuid.parse(id))
     return { ...connection, password }
@@ -97,6 +109,7 @@ export function createHandlers(services: Services): Handlers {
         terminals.closeProject(found.id)
         projects.forget(found.id)
         settings.clear(found.id)
+        httpStore.forget(found.id)
         return null
       },
       reveal: async (id) => {
@@ -117,8 +130,16 @@ export function createHandlers(services: Services): Handlers {
     terminal: {
       open: async (...args) => {
         const [id, target, restart] = schemas.terminalOpen.parse(args)
-        const found = projects.get(id)
-        return terminals.open(found, target, await commandFor(found.path, target), restart)
+        const place = id ? projects.get(id) : { id: HOME_SCOPE, path: homedir() }
+        if (target.startsWith('container:')) {
+          const container = target.slice('container:'.length)
+          const command = containerCommand(container, process.platform)
+          return terminals.open(place, target, command, restart)
+        }
+        if (!id) throw new UserError('Abra um projeto para usar esse terminal.')
+        const line = await commandFor(place.path, target)
+        const command = shellCommand(line, process.platform, process.env)
+        return terminals.open(place, target, command, restart)
       }
     },
     connections: {
@@ -178,6 +199,15 @@ export function createHandlers(services: Services): Handlers {
         return null
       },
       inventory: () => engine.readInventory(),
+      stacks: (id) => listStacks(folder(id)),
+      compose: async (id, stack, action) => {
+        await actOnStack(
+          folder(id),
+          schemas.composeStack.parse(stack),
+          schemas.composeAction.parse(action)
+        )
+        return null
+      },
       networks: (id) => engine.listNetworks(folder(id))
     },
     architecture: {
@@ -200,26 +230,34 @@ export function createHandlers(services: Services): Handlers {
       }
     },
     kafka: {
-      brokers: async (id) => {
+      source: async (id) => {
         const { id: projectId, path } = project(id)
-        const saved = settings.get<string>(projectId, 'kafka.brokers')
-        return saved ?? (await detectBroker(path)) ?? LOCAL_BROKER
+        const saved = settings.get<KafkaSource>(projectId, 'kafka.source')
+        const usable =
+          saved &&
+          (!('connectionId' in saved) ||
+            connections.list().some((item) => item.id === saved.connectionId))
+        if (usable) return saved
+        const brokers = settings.get<string>(projectId, 'kafka.brokers') // versões anteriores
+        return { brokers: brokers ?? (await detectBroker(path)) ?? LOCAL_BROKER }
       },
-      connect: (address, id) => {
-        const brokers = brokerList(address)
-        if (id !== null) settings.set(project(id).id, 'kafka.brokers', brokers.join(','))
-        return kafka.readOverview(brokers)
+      connect: (source, id) => {
+        const access = kafkaAccess(source)
+        if (id !== null) {
+          settings.set(project(id).id, 'kafka.source', schemas.kafkaSource.parse(source))
+        }
+        return kafka.readOverview(access)
       },
-      createTopic: async (address, topic) => {
-        await kafka.createTopic(brokerList(address), schemas.newTopic.parse(topic))
+      createTopic: async (source, topic) => {
+        await kafka.createTopic(kafkaAccess(source), schemas.newTopic.parse(topic))
         return null
       },
-      produce: async (address, message) => {
-        await kafka.produce(brokerList(address), schemas.newMessage.parse(message))
+      produce: async (source, message) => {
+        await kafka.produce(kafkaAccess(source), schemas.newMessage.parse(message))
         return null
       },
-      messages: (address, topic) =>
-        kafka.lastMessages(brokerList(address), schemas.topicName.parse(topic)),
+      messages: (source, topic) =>
+        kafka.lastMessages(kafkaAccess(source), schemas.topicName.parse(topic)),
       addToCompose: (id) => addKafkaToCompose(project(id).path)
     },
     aws: {
@@ -231,8 +269,20 @@ export function createHandlers(services: Services): Handlers {
         return aws.readAws(chosen)
       },
       metric: (input, target) =>
-        aws.readMetric(schemas.awsSettings.parse(input), schemas.awsTarget.parse(target)),
+        readMetric(schemas.awsSettings.parse(input), schemas.awsTarget.parse(target)),
+      logs: (...args) => readLogs(...schemas.awsLogs.parse(args)),
       costs: (input) => aws.readCosts(schemas.awsSettings.parse(input))
+    },
+    http: {
+      collection: (id) => httpStore.read(scope(id)),
+      save: (id, collection) => {
+        httpStore.save(scope(id), schemas.httpCollection.parse(collection))
+        return null
+      },
+      send: (...args) => {
+        const [request, variables, requestId] = schemas.httpSend.parse(args)
+        return requests.run(requestId, (signal) => sendHttp(request, variables, signal))
+      }
     },
     ai: {
       ask: (input, requestId) => {

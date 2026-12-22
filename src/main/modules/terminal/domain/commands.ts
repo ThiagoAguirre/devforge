@@ -3,6 +3,12 @@ export interface ShellCommand {
   args: string[] | string
 }
 
+/** Usa o bash quando a imagem tem um. Ao sair do container, o terminal termina. */
+export const containerCommand = (id: string, platform: NodeJS.Platform): ShellCommand => ({
+  file: platform === 'win32' ? 'docker.exe' : 'docker',
+  args: ['exec', '-it', id, 'sh', '-c', 'command -v bash >/dev/null && exec bash || exec sh']
+})
+
 /**
  * Programa a abrir no terminal. `line` é um comando fixo do app, nunca texto digitado na
  * tela; sem ele, abre só o terminal comum.

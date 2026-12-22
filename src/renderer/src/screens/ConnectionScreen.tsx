@@ -53,7 +53,7 @@ export function ConnectionScreen(props: ConnectionScreenProps): React.JSX.Elemen
             </header>
             <div className="module" key={revision}>
               {connection.kind === 'kafka' && (
-                <KafkaModule projectId={null} brokers={connection.brokers} />
+                <KafkaModule projectId={null} connection={connection} />
               )}
               {connection.kind === 'aws' && <AwsAccount settings={connection} projectId={null} />}
               {connection.kind !== 'kafka' && connection.kind !== 'aws' && (

@@ -43,6 +43,12 @@ const TOOLS: {
     detail: 'Containers, imagens, volumes e redes.',
     section: 'docker'
   },
+  {
+    icon: 'code',
+    title: 'Cliente HTTP',
+    detail: 'Teste APIs e guarde as requisições.',
+    section: 'http'
+  },
   { icon: 'cloud', title: 'AWS', detail: 'Veja os recursos de uma conta.', connect: 'aws' },
   {
     icon: 'architecture',
@@ -70,15 +76,19 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
     const own = connections.data?.filter((item) => item.projectId === project.id).length ?? 0
     const diagrams = await action.run(window.devforge.architecture.diagrams(project.id))
     if (!diagrams) return
+    // Se o cofre não abrir, as requisições já não podem ser lidas nem perdidas
+    const http = await window.devforge.http.collection(project.id)
+    const requests = http.ok ? http.value.requests.filter((item) => item.url).length : 0
     const lost = [
       own > 0 && `as conexões salvas nele (${own})`,
-      diagrams.value.length > 0 && `os diagramas dele (${diagrams.value.length})`
+      diagrams.value.length > 0 && `os diagramas dele (${diagrams.value.length})`,
+      requests > 0 && `as requisições HTTP dele (${requests})`
     ].filter(Boolean)
     // Só pergunta quando há algo a perder: os arquivos do projeto nunca são apagados
     if (
       lost.length > 0 &&
       !window.confirm(
-        `Tirar "${project.name}" da lista também apaga ${lost.join(' e ')}. Os arquivos da pasta ficam. Continuar?`
+        `Tirar "${project.name}" da lista também apaga ${lost.join(', ')}. Os arquivos da pasta ficam. Continuar?`
       )
     ) {
       return

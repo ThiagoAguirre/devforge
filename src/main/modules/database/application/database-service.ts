@@ -18,7 +18,11 @@ function explain(error: unknown): UserError {
   const { code, message } = error as { code?: string; message: string }
   if (code === 'ECONNREFUSED') return new UserError('Conexão recusada. O banco está rodando?')
   if (code === 'ENOTFOUND') return new UserError('Não encontrei esse servidor. Confira o endereço.')
-  if (code === '28P01' || code === 'ER_ACCESS_DENIED_ERROR') {
+  if (
+    code === '28P01' ||
+    code === 'ER_ACCESS_DENIED_ERROR' ||
+    /^(bad auth : )?Authentication failed/i.test(message)
+  ) {
     return new UserError('Usuário ou senha incorretos.')
   }
   if (code === 'PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED') {
@@ -27,6 +31,16 @@ function explain(error: unknown): UserError {
   if (code === '25006' || code === 'ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION') {
     return new UserError(
       'Esta conexão é somente leitura. Para alterar dados, edite a conexão e desmarque essa opção.'
+    )
+  }
+  if (/self.signed|unable to verify|altnames|certificate has expired/i.test(message)) {
+    return new UserError(
+      'O certificado do servidor não é reconhecido. Confira o endereço ou, em desenvolvimento, use TLS sem verificar o certificado.'
+    )
+  }
+  if (/MongoServerSelection|ReplicaSetNoPrimary/.test((error as Error).name + message)) {
+    return new UserError(
+      'O MongoDB não respondeu. Confira o endereço e o TLS. No Atlas, confira também se o seu IP está liberado em Network Access.'
     )
   }
   if (/multiple commands into a prepared/.test(message)) {

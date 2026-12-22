@@ -3,7 +3,7 @@ import { homedir } from 'node:os'
 import { spawn, type IPty } from 'node-pty'
 import type { Project, TerminalDataEvent, TerminalSnapshot } from '../../../../shared/types'
 import { UserError } from '../../../core/errors'
-import { shellCommand } from '../domain/commands'
+import type { ShellCommand } from '../domain/commands'
 
 const MAX_BUFFER = 200_000
 
@@ -19,22 +19,26 @@ export class TerminalManager {
 
   constructor(private readonly emit: (event: TerminalDataEvent) => void) {}
 
-  /** `slot` separa os terminais de um mesmo projeto; `line` é o comando a rodar nele. */
-  open(project: Project, slot: string, line: string | null, restart: boolean): TerminalSnapshot {
-    const id = `${project.id}:${slot}`
+  /** `slot` separa os terminais de um mesmo lugar, que é um projeto ou a tela inicial. */
+  open(
+    place: Pick<Project, 'id' | 'path'>,
+    slot: string,
+    command: ShellCommand,
+    restart: boolean
+  ): TerminalSnapshot {
+    const id = `${place.id}:${slot}`
     const running = this.sessions.get(id)
     if (running && !restart) return { id, buffer: running.buffer, offset: running.offset }
     if (running) this.close(id)
-    if (!existsSync(project.path)) throw new UserError('A pasta do projeto não existe mais.')
+    if (!existsSync(place.path)) throw new UserError('A pasta do projeto não existe mais.')
 
-    const command = shellCommand(line, process.platform, process.env)
     let pty: IPty
     try {
       pty = spawn(command.file, command.args, {
         name: 'xterm-256color',
         cols: 100,
         rows: 30,
-        cwd: project.path,
+        cwd: place.path,
         env: { ...process.env, HOME: process.env.HOME ?? homedir() }
       })
     } catch (error) {

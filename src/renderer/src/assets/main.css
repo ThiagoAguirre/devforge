@@ -712,6 +712,10 @@ legend {
   max-width: none;
 }
 
+.engine .panel.terminal {
+  height: max(320px, calc(100vh - 260px));
+}
+
 .project > .panel.terminal {
   flex: 1;
   min-height: 320px;

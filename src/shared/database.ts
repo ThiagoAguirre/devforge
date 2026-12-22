@@ -12,6 +12,17 @@ export interface DatabaseFields {
   database: string
   ssl: SslMode
   readOnly: boolean
+  /** Só para MongoDB */
+  mongo?: MongoOptions
+}
+
+export interface MongoOptions {
+  /** Endereço mongodb+srv, como o do Atlas: os servidores vêm do DNS */
+  srv: boolean
+  /** Banco onde o usuário foi criado; vazio usa admin */
+  authSource: string
+  /** Vazio conecta direto no servidor informado */
+  replicaSet: string
 }
 
 export type ConnectionSuggestion = DatabaseFields & {

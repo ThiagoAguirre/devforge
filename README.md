@@ -8,7 +8,10 @@ Na tela inicial, use **Abrir pasta** para acessar um projeto e **Nova conexão**
 
 - **SQL** permite filtrar o esquema, abrir abas, consultar o histórico da sessão e exportar resultados em CSV ou JSON. Use **Ctrl+Enter** para executar a seleção ou a consulta.
 - **Redis** permite salvar perfis sem senha e consultar chaves, tipo, TTL e prévias dos valores.
-- **Docker** reúne métricas e controles de containers, imagens, redes, volumes e builds. Confira o contexto ativo antes de excluir recursos.
+- **Cliente HTTP** envia requisições e guarda uma lista por projeto, com variáveis como `{{base}}`. Cole um comando curl no endereço para importar.
+- **Docker** reúne métricas e controles de containers, imagens, redes, volumes e builds. Em **Compose** você sobe, para e derruba o ambiente inteiro, e em **Terminal** abre um shell dentro do container. Confira o contexto ativo antes de excluir recursos.
+- **AWS** lista EC2, ECS, Lambda, RDS, DynamoDB, S3, SQS, SNS, API Gateway, CloudFront e grupos de logs, com a métrica das últimas 24 horas e as linhas da última hora.
+- **MongoDB** aceita o endereço completo do Atlas (`mongodb+srv`) colado no campo Servidor, e **Kafka** aceita login PLAIN ou SCRAM e TLS.
 
 ## Rodar
 
@@ -48,7 +51,7 @@ src/
 │   ├── core/          banco local, erros e pedidos canceláveis
 │   ├── ipc/           valida cada pedido da tela e entrega ao módulo certo
 │   └── modules/       connections, projects, terminal, database, docker,
-│                      architecture, kafka, aws, ai e settings
+│                      architecture, kafka, aws, http, redis, ai e settings
 ├── preload/           única ponte entre a tela e o processo principal
 ├── renderer/src/
 │   ├── screens/       Início, Conexão e Projeto
@@ -71,7 +74,9 @@ Cada módulo separa `domain` (regras puras), `application` (casos de uso) e `inf
 - **MongoDB é só leitura.** O editor recebe um JSON com `collection` e `filter`, ou `collection` e `pipeline`.
 - **As perguntas à IA usam o agente instalado**, sem permissão para editar arquivos. Vão junto o resumo do projeto e, no editor SQL, os nomes das tabelas e colunas. Dados das tabelas não são enviados.
 - **O app não guarda chaves da AWS.** Usa os perfis que já existem no computador.
-- **Kafka só sem senha**, como o de desenvolvimento.
+- **A tela nunca recebe a senha do Kafka.** Ela pede pela conexão salva, e o processo principal junta a senha.
+- **As requisições HTTP são salvas cifradas**, porque endereços, cabeçalhos e corpos costumam ter tokens. Sem cofre, valem só até fechar o app.
+- **Derrubar um Compose nunca apaga volumes**, então os dados dos bancos ficam.
 - **Variáveis do Docker Compose sem valor no arquivo**, como `${DB_SENHA}`, não viram senha: o formulário abre para a pessoa completar.
 - **Cores, espaços e cantos ficam em `assets/tokens.css`**, com um bloco por tema. Os outros arquivos de estilo só usam essas variáveis.
 - **Ambientes são lidos pelo nome dos arquivos `.env`.** O conteúdo nunca é aberto.
@@ -80,7 +85,8 @@ Os dados do app ficam em `%APPDATA%\devforge\devforge.db` no Windows e em `~/.co
 
 ## Ideias para depois
 
-- Kafka com senha e TLS
+- Kafka com login da AWS (MSK IAM) e certificado próprio
+- Aceitar certificados de desenvolvimento no cliente HTTP
 - Assistente para criar índices a partir do EXPLAIN
 - Gerar o Docker Compose a partir de um diagrama
 
@@ -92,7 +98,7 @@ Em **Arquiteturas**, cada projeto guarda quantos diagramas você quiser, de trê
 - **Casos de uso:** cada caso guarda objetivo, pré-condições, fluxo principal, alternativas e regras, e pode apontar as peças de outro diagrama que o atendem. A **Conferência** avisa sobre atores sem caso, casos sem ator e ligações inválidas.
 - **IA:** a descrição vai para o Claude Code ou Codex instalado, em uma pasta sem o projeto. O editor funciona sem IA.
 
-Remover um projeto do DevForge apaga também os diagramas dele.
+Remover um projeto do DevForge apaga também os diagramas e as requisições HTTP dele.
 
 Os serviços usam os [ícones oficiais da AWS](https://aws.amazon.com/architecture/icons/), sem alterações. Eles pertencem à AWS e servem para desenhar arquiteturas; o DevForge não é um produto da AWS. Para atualizar, baixe e extraia o pacote e rode `node scripts/import-aws-icons.mjs <pasta extraída>`.
 
