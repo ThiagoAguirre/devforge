@@ -1,3 +1,4 @@
+import type { HomeSection } from './HomeScreen'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Connection } from '@shared/connections'
 import type { Project } from '@shared/types'
@@ -11,10 +12,11 @@ interface StartProps {
   onConnection: (id: string) => void
   onProject: (id: string) => void
   onDocker: () => void
+  onTool: (section: HomeSection) => void
 }
 
 /** Conexões de um lado, projetos do outro. */
-export function Start({ onConnection, onProject, onDocker }: StartProps): React.JSX.Element {
+export function Start({ onConnection, onProject, onDocker, onTool }: StartProps): React.JSX.Element {
   const connections = useRemote(useCallback(() => window.devforge.connections.list(), []))
   const projects = useRemote(useCallback(() => window.devforge.projects.list(), []))
   const [editing, setEditing] = useState<Connection | 'new' | null>(null)
@@ -75,7 +77,7 @@ export function Start({ onConnection, onProject, onDocker }: StartProps): React.
   return (
     <main className="home">
       <header className="home-title">
-        <h1>Área de trabalho</h1>
+        <div><h1>Aplicativos</h1><p className="home-subtitle">Suas ferramentas de desenvolvimento em um só lugar.</p></div>
         <label className="home-search">
           <Icon name="search" size={17} />
           <input
@@ -90,23 +92,26 @@ export function Start({ onConnection, onProject, onDocker }: StartProps): React.
         </label>
       </header>
       <ErrorBox>{action.error ?? connections.error ?? projects.error}</ErrorBox>
-      <div className="home-actions">
-        <button onClick={() => setEditing('new')}>
-          <Icon name="arrow" size={16} />
-          <strong>Nova conexão</strong>
-          <span>Banco de dados, Kafka ou AWS</span>
-        </button>
-        <button disabled={action.busy} onClick={addProject}>
-          <Icon name="arrow" size={16} />
-          <strong>Abrir pasta</strong>
-          <span>Adicionar um projeto local</span>
-        </button>
-        <button onClick={onDocker}>
-          <Icon name="arrow" size={16} />
-          <strong>Docker</strong>
-          <span>Gerenciar containers locais</span>
-        </button>
+      <div className="home-app-grid">
+        {([
+          ['docker','docker','Docker','Containers, imagens, volumes e redes.'],
+          ['database','database','Bancos de dados','Conecte e consulte seus bancos.'],
+          ['redis','redis','Redis','Explore chaves e valores do cache.'],
+          ['kafka','kafka','Kafka','Explore tópicos e mensagens.'],
+          ['aws','cloud','AWS','Conecte um perfil da nuvem.'],
+          ['architecture','architecture','Arquiteturas','Modele e documente sistemas.']
+        ] as const).map(([id, icon, title, desc]) => (
+          <button key={id} className="home-app-card" onClick={() => {
+            if (id === 'database' || id === 'aws' || id === 'kafka') setEditing('new')
+            else if (id === 'docker') onDocker()
+            else onTool(id)
+          }}>
+            <span className="app-card-icon"><Icon name={icon} size={26}/></span>
+            <span><strong>{title}</strong><small>{desc}</small></span>
+          </button>
+        ))}
       </div>
+      <button className="button home-add" onClick={addProject} disabled={action.busy}><Icon name="folder" size={17}/> Abrir pasta</button>
       <section className="home-section" aria-label="Conexões">
         <h2>
           Conexões <span>{visibleConnections?.length}</span>

@@ -42,6 +42,7 @@ export function HomeScreen(props: HomeScreenProps): React.JSX.Element {
           onConnection={onConnection}
           onProject={onProject}
           onDocker={() => onSection('docker')}
+          onTool={onSection}
         />
       ) : (
         <main className={`project ${section}`}>
