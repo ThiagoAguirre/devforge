@@ -1,7 +1,7 @@
 import { parse } from 'yaml'
 import { DEFAULT_PORTS, type ConnectionSuggestion } from '../../../../shared/database'
 import type { DatabaseId } from '../../../../shared/types'
-import { applyDefaults, databaseName, parseCompose } from '../../docker/domain/compose'
+import { databaseName, knownValue, parseCompose } from '../../docker/domain/compose'
 
 const KINDS: Record<string, DatabaseId> = {
   PostgreSQL: 'postgres',
@@ -10,7 +10,8 @@ const KINDS: Record<string, DatabaseId> = {
   MongoDB: 'mongo'
 }
 
-function environmentOf(service: unknown): Record<string, string> {
+/** null marca um valor que vem de uma variável de ambiente e não está no arquivo. */
+function environmentOf(service: unknown): Record<string, string | null | undefined> {
   const raw = (service as { environment?: unknown })?.environment
   const pairs: [string, unknown][] = Array.isArray(raw)
     ? raw.map((line) => {
@@ -18,7 +19,7 @@ function environmentOf(service: unknown): Record<string, string> {
         return [key, value.join('=')]
       })
     : Object.entries(raw ?? {})
-  return Object.fromEntries(pairs.map(([key, value]) => [key, applyDefaults(String(value ?? ''))]))
+  return Object.fromEntries(pairs.map(([key, value]) => [key, knownValue(String(value ?? ''))]))
 }
 
 /** Deduz a conexão do primeiro banco do Docker Compose que publica uma porta. */
@@ -28,38 +29,47 @@ export function suggestConnection(source: string): ConnectionSuggestion | null {
     const kind = KINDS[(service.image && databaseName(service.image)) || '']
     if (!kind || service.ports.length === 0) continue
     const env = environmentOf(raw[service.name])
-    const credentials = {
+    /** Primeira variável presente. null continua null: existe, mas não sabemos o valor. */
+    const read = (names: string[], fallback: string | null = ''): string | null => {
+      const name = names.find((item) => env[item] !== undefined && env[item] !== '')
+      return name ? env[name]! : fallback
+    }
+    const [user, password, database] = {
       postgres: () => {
-        const user = env.POSTGRES_USER || 'postgres'
-        return [user, env.POSTGRES_PASSWORD, env.POSTGRES_DB || user]
+        const user = read(['POSTGRES_USER'], 'postgres')
+        return [user, read(['POSTGRES_PASSWORD']), read(['POSTGRES_DB'], user)]
       },
       mysql: () => {
-        const user = env.MYSQL_USER || env.MARIADB_USER
+        const user = read(['MYSQL_USER', 'MARIADB_USER'])
         return [
-          user || 'root',
-          user
-            ? env.MYSQL_PASSWORD || env.MARIADB_PASSWORD
-            : env.MYSQL_ROOT_PASSWORD || env.MARIADB_ROOT_PASSWORD,
-          env.MYSQL_DATABASE || env.MARIADB_DATABASE
+          user === '' ? 'root' : user,
+          read(
+            user === ''
+              ? ['MYSQL_ROOT_PASSWORD', 'MARIADB_ROOT_PASSWORD']
+              : ['MYSQL_PASSWORD', 'MARIADB_PASSWORD']
+          ),
+          read(['MYSQL_DATABASE', 'MARIADB_DATABASE'])
         ]
       },
       mongo: () => [
-        env.MONGO_INITDB_ROOT_USERNAME,
-        env.MONGO_INITDB_ROOT_PASSWORD,
-        env.MONGO_INITDB_DATABASE || 'app'
+        read(['MONGO_INITDB_ROOT_USERNAME']),
+        read(['MONGO_INITDB_ROOT_PASSWORD']),
+        read(['MONGO_INITDB_DATABASE'], 'app')
       ]
     }[kind]()
-    const [user = '', password = '', database = ''] = credentials
     return {
       name: `${service.name} (dev)`,
       kind,
       host: 'localhost',
       port: Number(service.ports[0]) || DEFAULT_PORTS[kind],
-      user,
-      password,
-      database,
+      user: user ?? '',
+      password: password ?? '',
+      database: database ?? '',
       ssl: 'off',
-      readOnly: false
+      readOnly: false,
+      missing: Object.entries({ user, password, database })
+        .filter(([, value]) => value === null)
+        .map(([field]) => field as 'user' | 'password' | 'database')
     }
   }
   return null

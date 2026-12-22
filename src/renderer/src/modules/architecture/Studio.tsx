@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ArchitectureGraph } from '@shared/architecture'
 import { TEMPLATES } from '../../content/templates'
 import { layout } from '../../lib/graph'
 import { ErrorBox } from '../../components/ui'
 import { Canvas } from './Canvas'
-import { evaluate, parseDesign, plan, products, volumes, type Plan, type Profile } from './capacity'
+import { evaluate, parseDesign, plan, volumes, type Plan, type Profile } from './capacity'
+import { SERVICES } from './services'
+import { studioKey } from './storage'
 import './studio.css'
 
 const models = TEMPLATES.filter((t) => t.id.startsWith('aws-') || t.id === 'serverless')
@@ -26,16 +28,24 @@ function fromModel(i: number): Plan {
   const t = models[i]
   return positioned(plan(t?.name ?? 'Personalizada', t?.graph ?? empty))
 }
-const initial = () => ({
+interface StudioState {
+  /** Alternativas A e B */
+  plans: Plan[]
+  brief: string
+  usage: string
+  perMinute: number
+  hours: number
+}
+const initial = (): StudioState => ({
   plans: [fromModel(0), fromModel(models.length - 1)],
   brief: '',
   usage: '',
   perMinute: 12,
   hours: 160
 })
-function restore(key: string): ReturnType<typeof initial> {
+function restore(key: string): StudioState {
   try {
-    const state = JSON.parse(localStorage.getItem(key) ?? 'null') as ReturnType<typeof initial>
+    const state = JSON.parse(localStorage.getItem(key) ?? 'null') as StudioState
     if (
       state?.plans.length === 2 &&
       state.plans.every(
@@ -51,6 +61,17 @@ function restore(key: string): ReturnType<typeof initial> {
     /* Dados locais indisponíveis */
   }
   return initial()
+}
+/** null enquanto algum campo numérico está vazio. */
+function toJson(state: StudioState): string | null {
+  try {
+    return JSON.stringify(state, (_, value: unknown) => {
+      if (typeof value === 'number' && !Number.isFinite(value)) throw new RangeError()
+      return value
+    })
+  } catch {
+    return null
+  }
 }
 function num(value: number): string {
   return value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
@@ -98,13 +119,12 @@ export function Studio({
   projectId: string | null
   onUse: (g: ArchitectureGraph) => void
 }): React.JSX.Element {
-  const key = 'devforge.aws.v1.' + (projectId ?? 'local')
+  const key = studioKey(projectId)
   const [state, setState] = useState(() => restore(key))
   const [slot, select] = useState(0)
   const [stage, go] = useState(0)
   const [focus, show] = useState(2)
   const [error, warn] = useState('')
-  const [storage, notice] = useState('')
   const [pending, wait] = useState('')
   const [proposal, propose] = useState<Plan>()
   const { plans, brief, usage, perMinute, hours } = state
@@ -119,22 +139,20 @@ export function Studio({
     propose(undefined)
     warn('')
   }
+  const json = useMemo(() => toJson(state), [state])
+  const [blocked, setBlocked] = useState(false)
   useEffect(() => {
+    if (json === null) return
     try {
-      const json = JSON.stringify(state, (_, value: unknown) => {
-        if (typeof value === 'number' && !Number.isFinite(value)) throw new RangeError()
-        return value
-      })
       localStorage.setItem(key, json)
-      notice('')
-    } catch (e) {
-      notice(
-        e instanceof RangeError
-          ? 'Complete os campos numéricos para salvar.'
-          : 'Não foi possível salvar. As mudanças ficarão nesta sessão.'
-      )
+    } catch {
+      queueMicrotask(() => setBlocked(true))
     }
-  }, [key, state])
+  }, [key, json])
+  const storage =
+    json === null
+      ? 'Complete os campos numéricos para salvar.'
+      : blocked && 'Não foi possível salvar. As mudanças ficarão nesta sessão.'
   const ask = async (): Promise<void> => {
     const id = crypto.randomUUID()
     wait(id)
@@ -143,7 +161,7 @@ export function Studio({
     try {
       const text = [
         'Escolha uma arquitetura para o produto e o uso descritos. Use somente os nomes exatos deste catálogo:',
-        JSON.stringify(products.map((x) => x[1])),
+        JSON.stringify(SERVICES.map((item) => item.label)),
         'Formato {"services":["API Gateway","AWS Lambda"],"links":[[0,1],[1,2]]}. Zero é o cliente. Serviços numerados a partir de 1 em ordem. Até 20 serviços. Todos alcançáveis, sem ciclos. Sem Markdown.',
         JSON.stringify({
           produto: brief,
@@ -174,28 +192,33 @@ export function Studio({
   }
   return (
     <section className="aws-lab">
-      <div className="toolbar">
-        <div className="lab-tabs">
+      <div className="lab-bar">
+        <div className="segments">
           {stages.map((s, i) => (
             <button key={s} aria-pressed={stage === i} onClick={() => go(i)}>
               {i + 1}. {s}
             </button>
           ))}
         </div>
-        <div className="lab-tabs end">
+        <div className="segments" role="group" aria-label="Alternativa">
           {letters.map((l, i) => (
-            <button key={l} aria-pressed={slot === i} onClick={() => select(i)}>
+            <button
+              key={l}
+              aria-pressed={slot === i}
+              title={'Arquitetura ' + l + ': ' + plans[i].name}
+              onClick={() => select(i)}
+            >
               {l}
             </button>
           ))}
         </div>
-      </div>
-      <ErrorBox>{storage || error}</ErrorBox>
-      <div className="lab-heading">
-        <div>
-          <small>ARQUITETURA {letters[slot]}</small>
-          <h2>{p.name}</h2>
-        </div>
+        <input
+          className="lab-name"
+          aria-label={'Nome da arquitetura ' + letters[slot]}
+          value={p.name}
+          maxLength={80}
+          onChange={(e) => change({ ...p, name: e.target.value })}
+        />
         <button
           className="button small"
           onClick={() => {
@@ -212,6 +235,7 @@ export function Studio({
           Duplicar em {letters[1 - slot]}
         </button>
       </div>
+      <ErrorBox>{storage || error}</ErrorBox>
       {stage === 0 && (
         <>
           <div className="lab-intro">
@@ -254,7 +278,10 @@ export function Studio({
                   {pending ? 'Gerando…' : 'Sugerir com IA'}
                 </button>
                 {pending && (
-                  <button onClick={() => void window.devforge.requests.cancel(pending)}>
+                  <button
+                    className="text-button"
+                    onClick={() => void window.devforge.requests.cancel(pending)}
+                  >
                     Cancelar
                   </button>
                 )}
@@ -300,24 +327,21 @@ export function Studio({
         </>
       )}
       {stage === 1 && (
-        <>
-          <div className="toolbar">
-            <input
-              className="grow"
-              aria-label="Nome da arquitetura"
-              value={p.name}
-              maxLength={80}
-              onChange={(e) => change({ ...p, name: e.target.value })}
-            />
-            <button className="button small" onClick={() => onUse(p.graph)}>
-              Copiar para rascunho
-            </button>
-            <button className="button primary small" onClick={() => go(2)}>
-              Configurar carga
-            </button>
-          </div>
-          <Canvas key={slot} plan={p} change={change} />
-        </>
+        <Canvas
+          key={slot}
+          plan={p}
+          change={change}
+          actions={
+            <>
+              <button className="button small" onClick={() => onUse(p.graph)}>
+                Copiar para rascunho
+              </button>
+              <button className="button primary small" onClick={() => go(2)}>
+                Configurar carga
+              </button>
+            </>
+          }
+        />
       )}
       {stage >= 2 && (
         <>
@@ -349,7 +373,7 @@ export function Studio({
           </p>
           {results.map((r, i) => (
             <ErrorBox key={i}>
-              {!('scenarios' in r)
+              {!r.scenarios
                 ? letters[i] + ' · ' + r.error
                 : r.ignored?.length
                   ? letters[i] + ' · Sem tráfego: ' + r.ignored.map((n) => n.label).join(', ')
@@ -374,6 +398,7 @@ export function Studio({
                   set={(v) => change({ ...p, calls: p.calls.map((x, j) => (j === i ? v : x)) })}
                 />
                 <button
+                  className="icon-button"
                   aria-label={'Remover ligação ' + (i + 1)}
                   onClick={() =>
                     change({
@@ -425,7 +450,7 @@ export function Studio({
       )}
       {stage === 3 && (
         <>
-          <div className="lab-tabs">
+          <div className="segments">
             {volumes.map((n, i) => (
               <button key={n} aria-pressed={focus === i} onClick={() => show(i)}>
                 {num(n)} usuários
@@ -434,7 +459,7 @@ export function Studio({
           </div>
           <div className="lab-results">
             {results.map((r, i) => {
-              if (!('scenarios' in r)) return null
+              if (!r.scenarios) return null
               const s = r.scenarios[focus],
                 v = plans[i],
                 peak = s.peak

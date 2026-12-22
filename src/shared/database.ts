@@ -14,7 +14,11 @@ export interface DatabaseFields {
   readOnly: boolean
 }
 
-export type ConnectionSuggestion = DatabaseFields & { password: string }
+export type ConnectionSuggestion = DatabaseFields & {
+  password: string
+  /** Campos que vêm de variáveis, como ${DB_SENHA}, e a pessoa precisa preencher */
+  missing: ('user' | 'password' | 'database')[]
+}
 
 export interface SchemaTable {
   schema: string

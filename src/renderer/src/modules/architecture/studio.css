@@ -1,215 +1,255 @@
+/* Simulador AWS */
 .aws-lab {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-  padding-bottom: 36px;
-  font-size: 14px;
-  --paper: #15161a;
-  --quiet: #212228;
-  --hot: #ff8c9b;
-  --ok: #38af86;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
 }
-[data-theme='light'] .aws-lab {
-  --paper: white;
-  --quiet: #f3f4f7;
-  --hot: #b81029;
-  --ok: #12865e;
+
+.lab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
-.aws-lab :is(article, details, .lab-intro > div, .aws-board aside) {
+
+.lab-bar .lab-name {
+  flex: 1 1 110px;
+  font-weight: 600;
+}
+
+.aws-lab :is(article, details, .lab-intro > div) {
   min-width: 0;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 14px;
   padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
 }
+
 .aws-lab :is(article, .lab-intro > div) {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  align-items: stretch;
 }
+
 .aws-lab h2 {
-  font: 700 21px var(--title);
   overflow-wrap: anywhere;
 }
-.aws-lab h3 {
-  margin: 4px 0;
-  font-size: 15px;
-}
+
 .aws-lab summary {
   cursor: pointer;
   font-weight: 600;
 }
+
 .aws-lab details[open] summary {
   margin-bottom: 14px;
 }
-.aws-lab label,
-.aws-board aside {
+
+.aws-lab details p + p {
+  margin-top: var(--space-2);
+}
+
+.aws-lab label {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  font-size: 13px;
+  gap: 6px;
   min-width: 0;
-}
-.aws-lab label {
+  font-size: 13px;
   color: var(--muted);
 }
+
 .aws-lab :is(input, textarea, select) {
-  background: var(--paper);
-  color: var(--text);
+  height: var(--control);
+  min-width: 0;
+  padding: 0 11px;
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  padding: 9px 11px;
+  border-radius: var(--radius);
+  background: var(--field);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.aws-lab :is(label, .aws-board aside) > :is(input, textarea, select) {
   width: 100%;
-  font:
-    14px Inter,
-    sans-serif;
 }
+
 .aws-lab textarea {
-  resize: vertical;
+  height: auto;
   min-height: 80px;
-  line-height: 1.5;
+  padding-block: 9px;
+  resize: vertical;
 }
-.aws-lab .toolbar select {
-  width: auto;
-  max-width: 100%;
-}
-.lab-heading,
-.lab-tabs,
-.lab-links > div {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.lab-links > div label {
-  flex: 1;
-}
-.lab-heading {
-  justify-content: space-between;
-}
-.lab-heading small {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--hot);
-}
-.lab-tabs {
-  background: var(--quiet);
-  border-radius: 10px;
-  padding: 4px;
-}
-.lab-tabs button,
-.aws-board aside button {
-  padding: 9px 12px;
-  border-radius: 7px;
-  font-size: 13px;
-}
-.lab-tabs button[aria-pressed='true'] {
-  background: var(--paper);
-  box-shadow: 0 1px 5px #0002;
-  color: var(--hot);
-  font-weight: 600;
-}
+
 .lab-results,
 .lab-intro,
 .lab-links,
-.lab-inputs,
-.aws-board {
+.lab-inputs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
 }
+
 .lab-inputs {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+
+.lab-links > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.lab-links label {
+  flex: 1;
+}
+
 .lab-model {
   display: grid;
-  gap: 6px;
-  text-align: left;
-  padding: 14px;
+  gap: 4px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
+  text-align: left;
 }
+
 .lab-model:hover {
   border-color: var(--red);
 }
-.aws-lab small:not(.lab-heading small) {
+
+.aws-lab small {
   font-size: 13px;
   color: var(--muted);
 }
+
+/* Paleta de serviços e desenho */
 .aws-board {
-  grid-template-columns: 198px minmax(0, 1fr);
+  flex: 1;
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: var(--space-3);
+  min-height: 440px;
 }
+
 .aws-board aside {
-  max-height: 480px;
-  overflow: auto;
-  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* A paleta rola por dentro e nunca aumenta a altura do desenho */
+  height: 0;
+  min-height: 100%;
+  padding: 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
 }
+
+.aws-board aside input {
+  flex: none;
+  margin-bottom: 6px;
+}
+
 .aws-board aside button {
+  flex: none;
   display: flex;
   align-items: center;
-  text-align: left;
   gap: 9px;
-  padding: 7px;
+  padding: 7px 8px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  text-align: left;
   cursor: grab;
 }
-.aws-board svg:not(.react-flow__edges) {
-  flex: none;
+
+.aws-board aside button:hover {
+  background: var(--raised);
 }
-.aws-board aside button:hover,
-.lab-results tr.chosen {
-  background: var(--red-soft);
+
+.aws-board aside svg {
+  color: var(--red-text);
 }
-.aws-board .toolbar {
-  grid-column: 1/-1;
+
+.aws-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
 }
-.aws-map .diagram {
-  height: 480px;
+
+.diagram-drop {
+  flex: 1;
+  display: flex;
+  min-height: 0;
 }
-.aws-map .box small svg,
-.aws-board aside svg,
-.lab-results .over {
-  color: var(--hot);
+
+.diagram-drop .diagram {
+  min-height: 0;
 }
+
+.aws-map .toolbar input {
+  flex: 0 1 200px;
+}
+
+/* Comparação */
 .lab-results article {
-  overflow: auto;
+  overflow-x: auto;
 }
+
 .lab-results table {
   width: 100%;
-  font: 12px/1.5 var(--mono);
-  border-collapse: collapse;
+  font-size: 12px;
 }
+
 .lab-results :is(th, td) {
-  padding: 7px 4px;
+  padding: 7px 8px;
   white-space: normal;
   text-align: right;
 }
+
+.lab-results th {
+  background: none;
+}
+
 .lab-results :is(th, td):first-child {
   text-align: left;
 }
+
+.lab-results tr.chosen {
+  background: var(--red-soft);
+}
+
+.lab-results .over {
+  color: var(--red-text);
+}
+
 .lab-row {
   overflow-wrap: anywhere;
 }
+
 .lab-row progress {
   display: block;
   width: 100%;
   height: 9px;
-  accent-color: var(--ok);
   margin: 6px 0;
+  accent-color: var(--ok);
 }
+
 .lab-row progress[value='1'] {
   accent-color: var(--red);
 }
+
 .lab-results .notice {
   margin-top: auto;
+  background: var(--bg);
   font-size: 13px;
 }
-@media (max-width: 1160px) {
+
+@media (max-width: 1100px) {
   .lab-results,
   .lab-intro {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .lab-inputs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

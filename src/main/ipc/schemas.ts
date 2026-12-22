@@ -61,6 +61,7 @@ export const graph = z.object({
         id: z.string().max(200),
         label: z.string().max(120),
         kind: z.enum(['client', 'service', 'module', 'database', 'queue', 'cache', 'external']),
+        service: z.string().max(40).optional(),
         position: z.object({ x: z.number(), y: z.number() }).optional()
       })
     )
@@ -166,4 +167,3 @@ export const dockerOperation = z.union([
     })
     .refine((o) => !!o.host === !!o.port, 'Informe as duas portas ou deixe ambas vazias')
 ])
-

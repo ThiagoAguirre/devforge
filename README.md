@@ -4,7 +4,7 @@ App de desktop para desenvolvedores: projetos, bancos, Docker, arquitetura e amb
 
 ## Área de trabalho
 
-Use **Ctrl+K** para buscar projetos e conexões. Abra uma pasta pelo botão **Abrir pasta** ou cadastre um banco, Kafka ou AWS em **Nova conexão**.
+Na tela inicial, use **Abrir pasta** para acessar um projeto e **Nova conexão** para cadastrar um banco, Kafka ou AWS. **Ctrl+K** busca nos dois. O menu lateral pode ser recolhido e, em janelas estreitas, já abre só com ícones.
 
 - **SQL** permite filtrar o esquema, abrir abas, consultar o histórico da sessão e exportar resultados em CSV ou JSON. Use **Ctrl+Enter** para executar a seleção ou a consulta.
 - **Redis** permite salvar perfis sem senha e consultar chaves, tipo, TTL e prévias dos valores.
@@ -34,11 +34,11 @@ O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os cont
 
 ## Como o app se organiza
 
-**Conexões** abrem direto, sem projeto: PostgreSQL, MySQL, MongoDB, Kafka e AWS. O Docker do computador já aparece na lista.
+**Conexões** abrem direto, sem projeto: PostgreSQL, MySQL, MongoDB, Kafka e AWS.
 
 **Projetos** são pastas. Você escolhe a pasta e o app descobre o banco, os containers, a arquitetura, os ambientes e como rodar. Nada sobe sozinho: os comandos ficam prontos para clicar.
 
-A barra lateral da tela inicial também leva a Docker, Redes, Arquiteturas, Conceitos e Aprender Kafka, que funcionam sem projeto.
+A barra lateral da tela inicial também leva a Redis, Docker, Arquiteturas, Conceitos e às lições de Kafka, que funcionam sem projeto. As redes ficam dentro de Docker.
 
 ## Estrutura
 
@@ -72,6 +72,8 @@ Cada módulo separa `domain` (regras puras), `application` (casos de uso) e `inf
 - **As perguntas à IA usam o agente instalado**, sem permissão para editar arquivos. Vão junto o resumo do projeto e, no editor SQL, os nomes das tabelas e colunas. Dados das tabelas não são enviados.
 - **O app não guarda chaves da AWS.** Usa os perfis que já existem no computador.
 - **Kafka só sem senha**, como o de desenvolvimento.
+- **Variáveis do Docker Compose sem valor no arquivo**, como `${DB_SENHA}`, não viram senha: o formulário abre para a pessoa completar.
+- **Cores, espaços e cantos ficam em `assets/tokens.css`**, com um bloco por tema. Os outros arquivos de estilo só usam essas variáveis.
 - **Ambientes são lidos pelo nome dos arquivos `.env`.** O conteúdo nunca é aberto.
 
 Os dados do app ficam em `%APPDATA%\devforge\devforge.db` no Windows e em `~/.config/devforge/devforge.db` no Linux.
@@ -82,12 +84,11 @@ Os dados do app ficam em `%APPDATA%\devforge\devforge.db` no Windows e em `~/.co
 - Assistente para criar índices a partir do EXPLAIN
 - Gerar o Docker Compose a partir do rascunho de arquitetura
 
-
 ## Simulador AWS
 
 Em **Arquiteturas → Simulador AWS**, descreva o produto e seu uso. Escolha um modelo ou peça ao Claude Code ou Codex instalado para sugerir um desenho. Essa ação envia a descrição e as premissas de uso para o agente configurado em uma pasta sem o projeto. Revise o resultado antes de aplicá-lo. O editor e os cálculos funcionam sem IA e sem credenciais AWS.
 
-- **Desenho** permite arrastar serviços, ligar saídas a entradas, importar o rascunho e duplicar A em B. As alternativas e a descrição ficam no armazenamento local por projeto. Copiar para o rascunho leva somente a topologia.
+- **Desenho** permite arrastar serviços, ligar saídas a entradas, renomear, excluir com **Delete**, desfazer com **Ctrl+Z**, importar o rascunho e duplicar A em B. As alternativas e a descrição ficam no armazenamento local por projeto. Copiar para o rascunho leva somente a topologia.
 - **Premissas** compartilha a frequência e as horas de carga entre A e B. Cada ligação multiplica o fluxo de origem. Caminhos convergentes somam demanda. Para representar 80% de acertos de cache, use uma chamada ao cache e 0,2 ao banco por leitura. Ciclos ativos precisam ser desfeitos ou representados pela média de chamadas.
 - **Comparação** usa 10, 100, 1.000 e 10.000 usuários ativos. A demanda de entrada por segundo é usuários × requisições por minuto por usuário / 60. O limite efetivo de cada serviço é o menor entre op/s, vCPU × 1000 / ms de CPU e MiB livres × 1000 / (MiB por operação × duração em ms). CPU e RAM zeradas desativam as respectivas restrições.
 - O tempo aproximado soma, por operação, duração / (1 − utilização), ponderada por chamadas por requisição, inclusive filas e ramos paralelos tratados como trabalho serial. Ao saturar, deixa de haver estimativa estável. O custo soma valores fixos e demanda oferecida × segundos mensais × tarifa por milhão / 1.000.000.

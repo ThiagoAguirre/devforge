@@ -1,9 +1,0 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 72" fill="none" stroke="#ff8291" stroke-width="1.6">
-  <defs>
-    <linearGradient id="face"><stop stop-color="#a52b48"/><stop offset=".62" stop-color="#501c31"/><stop offset="1" stop-color="#28131e"/></linearGradient>
-    <g id="disk"><path d="M15 17v12a27 10 0 0 0 54 0V17" fill="url(#face)"/><ellipse cx="42" cy="17" rx="27" ry="10" fill="#6f253e"/><path d="M23 29l6 2" stroke="#ffc7cf" stroke-linecap="round"/></g>
-  </defs>
-  <use href="#disk" y="26"/><use href="#disk" y="13"/><use href="#disk"/>
-  <ellipse cx="42" cy="17" rx="19" ry="6" fill="#96304d" stroke="#d1506e"/>
-  <circle cx="65" cy="50" r="12" fill="#dd3858"/><path d="M59 50h12m-6-6v12" stroke="white"/>
-</svg>

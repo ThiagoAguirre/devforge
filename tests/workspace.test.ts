@@ -250,12 +250,13 @@ for (const legacy of [true, false]) {
   })
 }
 
-import { evaluate, parseDesign } from '../src/renderer/src/modules/architecture/capacity'
-const apiModel = () => parseDesign('{"services":["AWS Lambda","Amazon RDS"],"links":[[0,1],[1,2]]}')
+import { evaluate, parseDesign, type Plan } from '../src/renderer/src/modules/architecture/capacity'
+const apiModel = (): Plan =>
+  parseDesign('{"services":["AWS Lambda","Amazon RDS"],"links":[[0,1],[1,2]]}')
 test('AWS calcula a demanda oferecida e não produz tempo estável após saturação', () => {
   const p = apiModel()
   const r = evaluate(p, 12, 100)
-  assert.ok('scenarios' in r)
+  assert.ok(r.scenarios)
   assert.deepEqual(
     r.scenarios.map((x) => x.rate),
     [2, 20, 200, 2000]
@@ -271,7 +272,7 @@ test('AWS soma caminhos e aplica frequência de consultas e custos variáveis', 
   p.calls = [1, 3, 0.5]
   p.profiles[2].million = 10
   const r = evaluate(p, 60, 10)
-  assert.ok('scenarios' in r)
+  assert.ok(r.scenarios)
   assert.equal(r.scenarios[0].peak.demand, 35)
   assert.equal(r.scenarios[0].cost, 72.6)
 })
@@ -280,13 +281,13 @@ test('AWS distingue gargalos de CPU, RAM e caminhos desativados', () => {
   p.calls[1] = 0
   p.profiles[1].cpuMs = 200
   const a = evaluate(p, 60, 10)
-  assert.ok('scenarios' in a)
+  assert.ok(a.scenarios)
   assert.equal(a.ignored.length, 1)
   assert.equal(a.scenarios[0].peak.reason, 'CPU')
   p.profiles[1].ram = 257
   p.profiles[1].mb = 10
   const b = evaluate(p, 60, 10)
-  assert.ok('scenarios' in b)
+  assert.ok(b.scenarios)
   assert.equal(b.scenarios[0].peak.reason, 'RAM')
   assert.equal(b.limit, 5)
 })

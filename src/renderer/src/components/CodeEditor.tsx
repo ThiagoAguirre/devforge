@@ -1,29 +1,41 @@
 import { useEffect, useRef } from 'react'
 import { json } from '@codemirror/lang-json'
 import { MySQL, PostgreSQL, sql } from '@codemirror/lang-sql'
-import { Prec } from '@codemirror/state'
+import { Compartment, Prec, type Extension } from '@codemirror/state'
 import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark'
-import { syntaxHighlighting } from '@codemirror/language'
+import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import type { DatabaseId } from '@shared/types'
+import { useTheme, type Theme } from '../lib/preferences'
 
-const theme = EditorView.theme(
-  {
-    '&': { height: '100%', fontSize: '13px', backgroundColor: 'transparent', color: '#D8D8DB' },
-    '&.cm-focused': { outline: 'none' },
-    '.cm-scroller': { fontFamily: "'JetBrains Mono', monospace", lineHeight: '1.6' },
-    '.cm-content': { caretColor: '#FF4D5E' },
-    '.cm-cursor': { borderLeftColor: '#FF4D5E' },
-    '.cm-gutters': { backgroundColor: 'transparent', color: '#77777D', border: 'none' },
-    '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'rgba(255,255,255,0.04)' },
-    '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground':
-      { backgroundColor: 'rgba(215,24,42,0.35)' },
-    '.cm-tooltip': { backgroundColor: '#17171A', border: '1px solid rgba(255,255,255,0.18)' },
-    '.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: '#8F1421' }
+const base = EditorView.theme({
+  '&': { height: '100%', fontSize: '13px', backgroundColor: 'transparent', color: 'var(--text)' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': { fontFamily: "'JetBrains Mono', monospace", lineHeight: '1.6' },
+  '.cm-content': { caretColor: 'var(--red-text)' },
+  '.cm-cursor': { borderLeftColor: 'var(--red-text)' },
+  '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--muted)', border: 'none' },
+  '.cm-activeLine, .cm-activeLineGutter': {
+    backgroundColor: 'color-mix(in srgb, var(--raised) 55%, transparent)'
   },
-  { dark: true }
-)
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground':
+    { backgroundColor: 'var(--selection)' },
+  '.cm-tooltip': {
+    backgroundColor: 'var(--panel)',
+    border: '1px solid var(--line-strong)',
+    color: 'var(--text)'
+  },
+  '.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+    backgroundColor: 'var(--red)',
+    color: 'var(--on-red)'
+  }
+})
+
+const colors: Record<Theme, Extension> = {
+  dark: [EditorView.darkTheme.of(true), syntaxHighlighting(oneDarkHighlightStyle)],
+  light: [EditorView.darkTheme.of(false), syntaxHighlighting(defaultHighlightStyle)]
+}
 
 interface CodeEditorProps {
   kind: DatabaseId
@@ -41,10 +53,12 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
   const { kind, value, completion, onChange, onRun, selectionRef } = props
   const container = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
-  const callbacks = useRef({ onChange, onRun, value })
+  const theme = useTheme()
+  const palette = useRef(new Compartment())
+  const callbacks = useRef({ onChange, onRun, value, theme })
 
   useEffect(() => {
-    callbacks.current = { onChange, onRun, value }
+    callbacks.current = { onChange, onRun, value, theme }
   })
 
   useEffect(() => {
@@ -71,8 +85,8 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
         kind === 'mongo'
           ? json()
           : sql({ dialect: kind === 'mysql' ? MySQL : PostgreSQL, schema: completion }),
-        theme,
-        syntaxHighlighting(oneDarkHighlightStyle),
+        base,
+        palette.current.of(colors[callbacks.current.theme]),
         EditorView.contentAttributes.of({ 'aria-label': 'Editor de consultas' }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged && update.state.doc.toString() !== callbacks.current.value)
@@ -84,6 +98,10 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
     selectionRef.current = () => selected(editor)
     return () => editor.destroy()
   }, [kind, completion, selectionRef])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: palette.current.reconfigure(colors[theme]) })
+  }, [theme])
 
   // Texto trocado por fora, como ao clicar em uma tabela
   useEffect(() => {

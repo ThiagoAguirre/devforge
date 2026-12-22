@@ -12,7 +12,7 @@ export function DatabaseModule({ projectId }: { projectId: string }): React.JSX.
     useCallback(() => window.devforge.database.suggest(projectId), [projectId])
   )
   const [chosenId, setChosenId] = useState<string | null>(null)
-  const [editing, setEditing] = useState<DatabaseConnection | 'new' | null>(null)
+  const [editing, setEditing] = useState<DatabaseConnection | 'new' | 'suggested' | null>(null)
   const [revision, setRevision] = useState(0)
   const action = useAction()
 
@@ -28,7 +28,9 @@ export function DatabaseModule({ projectId }: { projectId: string }): React.JSX.
 
   const connectDetected = async (): Promise<void> => {
     if (!suggestion.data) return
-    const input = { ...suggestion.data, projectId }
+    const { missing, ...fields } = suggestion.data
+    if (missing.length > 0) return setEditing('suggested')
+    const input = { ...fields, projectId }
     const result = await action.run(window.devforge.connections.save(input))
     if (result) await saved(result.value)
   }
@@ -83,7 +85,8 @@ export function DatabaseModule({ projectId }: { projectId: string }): React.JSX.
       {editing && (
         <ConnectionForm
           projectId={projectId}
-          connection={editing === 'new' ? null : editing}
+          connection={typeof editing === 'string' ? null : editing}
+          suggestion={editing === 'suggested' ? (suggestion.data ?? undefined) : undefined}
           onSaved={saved}
           onRemoved={() => {
             setEditing(null)
