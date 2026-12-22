@@ -104,6 +104,8 @@ label:has(input[type='radio']:focus-visible) {
 /* Barra lateral */
 .sidebar {
   flex: 0 0 216px;
+  /* Um nome comprido é cortado, em vez de alargar o menu */
+  min-width: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -755,7 +757,8 @@ legend {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: 2px var(--space-2);
   width: 100%;
   padding: 8px 12px;
   border-radius: var(--radius);
@@ -915,6 +918,29 @@ td.null {
 .box.kind-external,
 .box.kind-client {
   border-style: dashed;
+}
+
+.box.aws-service {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 92px;
+  padding: 8px 6px;
+  border-color: transparent;
+  background: none;
+  text-align: center;
+}
+
+.aws-icon {
+  flex: none;
+  display: block;
+}
+
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .box .react-flow__handle {

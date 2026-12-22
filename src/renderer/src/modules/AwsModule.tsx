@@ -4,6 +4,7 @@ import { LineChart } from '../components/LineChart'
 import { AwsFieldset } from '../components/AwsFieldset'
 import { Empty, ErrorBox } from '../components/ui'
 import { useAction, useRemote } from '../lib/remote'
+import { ServiceIcon } from './architecture/ServiceIcon'
 
 const SERVICE_LABEL: Record<AwsServiceId, string> = {
   ec2: 'Servidores (EC2)',
@@ -116,7 +117,10 @@ export function AwsAccount({ settings, projectId }: AwsAccountProps): React.JSX.
           <section className="grid" aria-label="Recursos">
             {overview.services.map((service) => (
               <article key={service.id} className="card">
-                <h2>{SERVICE_LABEL[service.id]}</h2>
+                <h2 className="with-icon">
+                  <ServiceIcon kind="external" label="" service={service.id} size={28} />
+                  {SERVICE_LABEL[service.id]}
+                </h2>
                 {service.problem && <p>{service.problem}</p>}
                 {!service.problem && service.resources.length === 0 && <p>Nenhum nesta região.</p>}
                 <ul className="resources">

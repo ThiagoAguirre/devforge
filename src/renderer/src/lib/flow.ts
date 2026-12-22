@@ -1,6 +1,6 @@
 import { MarkerType, type Edge, type Node, type ReactFlowInstance } from '@xyflow/react'
 import type { ArchitectureGraph, NodeKind } from '@shared/architecture'
-import { layout, NODE_HEIGHT, NODE_WIDTH } from './graph'
+import { layout, NODE_WIDTH, SERVICE_HEIGHT } from './graph'
 
 export type DiagramNode = Node<{ label: string; kind: NodeKind; service?: string }, 'box'>
 export type DiagramFlow = ReactFlowInstance<DiagramNode, Edge>
@@ -41,13 +41,13 @@ export function freeSpot(
     x: view.x + view.width / 2,
     y: view.y + view.height / 2
   })
-  const spot = { x: center.x - NODE_WIDTH / 2, y: center.y - NODE_HEIGHT / 2 }
+  const spot = { x: center.x - NODE_WIDTH / 2, y: center.y - SERVICE_HEIGHT / 2 }
   const taken = (): boolean =>
     nodes.some(
       ({ position }) =>
         position &&
         Math.abs(position.x - spot.x) < NODE_WIDTH + 10 &&
-        Math.abs(position.y - spot.y) < NODE_HEIGHT + 10
+        Math.abs(position.y - spot.y) < SERVICE_HEIGHT + 10
     )
   while (taken()) spot.y += 20
   return spot

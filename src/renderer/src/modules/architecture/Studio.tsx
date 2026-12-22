@@ -161,7 +161,7 @@ export function Studio({
     try {
       const text = [
         'Escolha uma arquitetura para o produto e o uso descritos. Use somente os nomes exatos deste catálogo:',
-        JSON.stringify(SERVICES.map((item) => item.label)),
+        JSON.stringify(SERVICES.filter((item) => !item.support).map((item) => item.label)),
         'Formato {"services":["API Gateway","AWS Lambda"],"links":[[0,1],[1,2]]}. Zero é o cliente. Serviços numerados a partir de 1 em ordem. Até 20 serviços. Todos alcançáveis, sem ciclos. Sem Markdown.',
         JSON.stringify({
           produto: brief,

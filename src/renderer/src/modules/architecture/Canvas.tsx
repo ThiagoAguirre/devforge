@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { Fragment, useRef, useState, type ReactNode } from 'react'
 import type { NodeChangeset } from '@xyflow/react'
 import { Icon } from '../../components/Icon'
 import { edgeId, freeSpot, toFlow, type DiagramFlow, type DiagramNode } from '../../lib/flow'
@@ -7,7 +7,7 @@ import { profile, type Plan } from './capacity'
 import { Diagram } from './Diagram'
 import { HistoryButtons } from './HistoryButtons'
 import { ServiceIcon } from './ServiceIcon'
-import { serviceOf, SERVICES, type AwsService } from './services'
+import { matches, serviceOf, SERVICE_GROUPS, SERVICES, type AwsService } from './services'
 
 const MAX_NODES = 80
 
@@ -117,6 +117,10 @@ export function Canvas({ plan: p, change, actions }: CanvasProps): React.JSX.Ele
     )
   }
 
+  const groups = SERVICE_GROUPS.map((group) => ({
+    ...group,
+    services: group.services.filter((item) => matches(item, filter))
+  })).filter((group) => group.services.length > 0)
   const selected = shown.filter((node) => node.selected).map((node) => node.id)
   const single = selected.length === 1 ? nodes.find((node) => node.id === selected[0]) : undefined
   const removable = selected.some((id) => id !== p.entry) || selectedEdges.length > 0
@@ -131,20 +135,23 @@ export function Canvas({ plan: p, change, actions }: CanvasProps): React.JSX.Ele
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        {SERVICES.map(
-          (item) =>
-            item.label.toLowerCase().includes(filter.toLowerCase()) && (
+        {groups.map((group) => (
+          <Fragment key={group.title}>
+            <h3>{group.title}</h3>
+            {group.services.map((item) => (
               <button
                 key={item.id}
                 draggable
                 onDragStart={(e) => e.dataTransfer.setData('application/x-devforge', item.id)}
                 onClick={() => add(item)}
               >
-                <ServiceIcon kind={item.kind} label={item.label} service={item.id} size={16} />
+                <ServiceIcon kind={item.kind} label={item.label} service={item.id} size={26} />
                 {item.label}
               </button>
-            )
-        )}
+            ))}
+          </Fragment>
+        ))}
+        {groups.length === 0 && <p className="hint">Nenhum serviço com esse nome.</p>}
       </aside>
       <div className="aws-map">
         <div className="toolbar">

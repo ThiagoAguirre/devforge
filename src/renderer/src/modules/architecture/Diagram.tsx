@@ -14,16 +14,23 @@ import {
 import { edgeOptions, type DiagramNode } from '../../lib/flow'
 import { kindLabel } from '../../lib/graph'
 import { ServiceIcon } from './ServiceIcon'
+import { serviceOf } from './services'
 
 const FIT = { maxZoom: 1, padding: '36px' } as const
 
 function Box({ data, selected }: NodeProps<DiagramNode>): React.JSX.Element {
+  const service = serviceOf(data)
+  const look = service ? 'aws-service' : `kind-${data.kind}`
   return (
-    <div className={`box kind-${data.kind} ${selected ? 'selected' : ''}`}>
+    <div className={`box ${look} ${selected ? 'selected' : ''}`}>
       <Handle type="target" position={Position.Top} />
-      <small>
-        <ServiceIcon {...data} size={15} /> {kindLabel(data.kind)}
-      </small>
+      {service ? (
+        <ServiceIcon {...data} size={52} />
+      ) : (
+        <small>
+          <ServiceIcon {...data} size={15} /> {kindLabel(data.kind)}
+        </small>
+      )}
       <strong>{data.label}</strong>
       <Handle type="source" position={Position.Bottom} />
     </div>
