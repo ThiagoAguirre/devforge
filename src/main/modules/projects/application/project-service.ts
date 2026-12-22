@@ -1,3 +1,4 @@
+import { LOCAL } from '../../../../shared/workspace'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
@@ -6,15 +7,16 @@ import { UserError } from '../../../core/errors'
 import type { ProjectRepository } from '../domain/project-repository'
 
 export class ProjectService {
+  private lastProjectId?: string
   constructor(private readonly repository: ProjectRepository) {}
 
   list(): Project[] {
-    return this.repository.list()
+    return this.repository.list().filter((project) => project.id !== LOCAL)
   }
 
   get(id: string): Project {
     const project = this.repository.findById(id)
-    if (!project) throw new UserError('Esse projeto não está mais na lista.')
+    if (!project || id === LOCAL) throw new UserError('Esse projeto não está mais na lista.')
     return project
   }
 
@@ -49,7 +51,9 @@ export class ProjectService {
 
   markOpened(project: Project): void {
     // A visão geral se atualiza sozinha; uma gravação por minuto basta
-    if (Date.now() - Date.parse(project.lastOpenedAt) < 60_000) return
+    if (project.id === this.lastProjectId && Date.now() - Date.parse(project.lastOpenedAt) < 60_000)
+      return
+    this.lastProjectId = project.id
     this.repository.touch(project.id, new Date().toISOString())
   }
 

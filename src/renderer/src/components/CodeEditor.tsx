@@ -75,7 +75,8 @@ export function CodeEditor(props: CodeEditorProps): React.JSX.Element {
         syntaxHighlighting(oneDarkHighlightStyle),
         EditorView.contentAttributes.of({ 'aria-label': 'Editor de consultas' }),
         EditorView.updateListener.of((update) => {
-          if (update.docChanged) callbacks.current.onChange(update.state.doc.toString())
+          if (update.docChanged && update.state.doc.toString() !== callbacks.current.value)
+            callbacks.current.onChange(update.state.doc.toString())
         })
       ]
     })

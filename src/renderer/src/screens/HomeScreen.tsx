@@ -2,6 +2,7 @@ import type { IconName } from '../components/Icon'
 import { Sidebar } from '../components/Sidebar'
 import { ArchitectureModule } from '../modules/architecture/ArchitectureModule'
 import { ConceptsModule } from '../modules/ConceptsModule'
+import { RedisModule } from '../modules/RedisModule'
 import { DockerModule } from '../modules/DockerModule'
 import { Learn } from '../modules/kafka/Learn'
 import { NetworksModule } from '../modules/NetworksModule'
@@ -9,6 +10,7 @@ import { Start } from './Start'
 
 const SECTIONS = [
   { id: 'start', label: 'Início', icon: 'overview', title: '' },
+  { id: 'redis', label: 'Redis', icon: 'redis', title: 'Redis' },
   { id: 'docker', label: 'Docker', icon: 'docker', title: 'Docker deste computador' },
   { id: 'networks', label: 'Redes', icon: 'network', title: 'Redes do Docker' },
   { id: 'architecture', label: 'Arquiteturas', icon: 'architecture', title: 'Arquiteturas' },
@@ -47,6 +49,7 @@ export function HomeScreen(props: HomeScreenProps): React.JSX.Element {
             <h1>{SECTIONS.find((item) => item.id === section)!.title}</h1>
           </header>
           <div className="module">
+            {section === 'redis' && <RedisModule projectId={null} />}
             {section === 'docker' && <DockerModule projectId={null} />}
             {section === 'networks' && <NetworksModule projectId={null} />}
             {section === 'architecture' && <ArchitectureModule projectId={null} />}

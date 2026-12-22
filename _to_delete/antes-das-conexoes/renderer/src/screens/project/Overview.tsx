@@ -29,6 +29,26 @@ export function Overview(props: OverviewProps): React.JSX.Element {
 
   return (
     <>
+      <section className="row" aria-label="Atalhos">
+        {docker.composeFile && (
+          <button className="button accent" onClick={props.onComposeUp}>
+            Subir ambiente
+          </button>
+        )}
+        <button className="button" onClick={props.onAgent}>
+          Abrir agente
+        </button>
+        <button className="button" onClick={props.onSql}>
+          Bancos de dados
+        </button>
+        <button className="button" onClick={props.onArchitecture}>
+          Ver arquitetura
+        </button>
+        <button className="button" onClick={props.onReveal}>
+          Ver pasta
+        </button>
+      </section>
+
       <section className="grid" aria-label="Serviços do projeto">
         <article className="card">
           <div className="status">
@@ -58,9 +78,9 @@ export function Overview(props: OverviewProps): React.JSX.Element {
                 <li key={service.name} className={service.state}>
                   <span>{service.name}</span>
                   <span>
-                    {service.state === 'stopped'
-                      ? 'parado'
-                      : service.ports.map((port) => `:${port}`).join(' ')}
+                    {service.state === 'running' && service.ports.length > 0
+                      ? service.ports.map((port) => `:${port}`).join(' ')
+                      : STATE_LABEL[service.state]}
                   </span>
                 </li>
               ))}
@@ -100,26 +120,6 @@ export function Overview(props: OverviewProps): React.JSX.Element {
             </>
           )}
         </article>
-      </section>
-
-      <section className="row" aria-label="Atalhos">
-        {docker.composeFile && (
-          <button className="button accent" onClick={props.onComposeUp}>
-            Subir ambiente
-          </button>
-        )}
-        <button className="button" onClick={props.onAgent}>
-          Abrir agente
-        </button>
-        <button className="button" onClick={props.onSql}>
-          Abrir editor SQL
-        </button>
-        <button className="button" onClick={props.onArchitecture}>
-          Ver arquitetura
-        </button>
-        <button className="button" onClick={props.onReveal}>
-          Ver pasta
-        </button>
       </section>
     </>
   )

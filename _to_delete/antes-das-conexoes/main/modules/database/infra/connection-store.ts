@@ -17,6 +17,11 @@ export class ConnectionStore {
 
   constructor(private readonly db: DatabaseSync) {}
 
+  all(): Connection[] {
+    const rows = this.db.prepare('SELECT * FROM connections ORDER BY rowid DESC').all()
+    return (rows as unknown as Row[]).map(toConnection)
+  }
+
   list(projectId: string): Connection[] {
     const rows = this.db
       .prepare('SELECT * FROM connections WHERE project_id = ? ORDER BY rowid')

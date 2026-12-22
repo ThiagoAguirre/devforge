@@ -5,6 +5,7 @@ import '@fontsource/space-grotesk/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import '@xterm/xterm/css/xterm.css'
 import './assets/main.css'
+import './screens/workspace.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

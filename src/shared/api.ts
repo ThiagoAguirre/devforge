@@ -1,9 +1,18 @@
+import type { RedisEndpoint, RedisProfile, KeyPage, KeyInfo } from './redis'
 import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
 import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
 import type { Connection, ConnectionInput } from './connections'
 import type { ConnectionSuggestion, QueryResult, SchemaTable } from './database'
-import type { Container, ContainerAction, DockerInventory, DockerNetwork } from './docker'
+import type {
+  Report,
+  Usage,
+  Operation,
+  Container,
+  ContainerAction,
+  DockerInventory,
+  DockerNetwork
+} from './docker'
 import type { KafkaMessage, KafkaOverview, NewKafkaMessage, NewKafkaTopic } from './kafka'
 import type {
   Project,
@@ -48,7 +57,16 @@ export interface Api {
     schema(connectionId: string): SchemaTable[]
     run(connectionId: string, text: string, requestId: string): QueryResult
   }
+  redis: {
+    profiles(projectId: string | null): RedisProfile[]
+    saveProfiles(projectId: string | null, profiles: RedisProfile[]): null
+    scan(endpoint: RedisEndpoint, pattern: string, cursor: string): KeyPage
+    inspect(endpoint: RedisEndpoint, key: string): KeyInfo
+  }
   docker: {
+    usage(): Usage[]
+    report(key: Report): string
+    execute(input: Operation): string
     containers(projectId: string | null): Container[]
     logs(containerId: string): string
     act(containerId: string, action: ContainerAction): null
@@ -100,7 +118,8 @@ export const METHODS = {
   terminal: ['open'],
   connections: ['list', 'save', 'remove', 'test'],
   database: ['suggest', 'schema', 'run'],
-  docker: ['containers', 'logs', 'act', 'inventory', 'networks'],
+  redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
+  docker: ['usage', 'report', 'execute', 'containers', 'logs', 'act', 'inventory', 'networks'],
   architecture: ['detected', 'draft', 'saveDraft'],
   checklists: ['done', 'save'],
   kafka: ['brokers', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],

@@ -9,6 +9,7 @@ import { AskBox } from '../modules/AskBox'
 import { AwsModule } from '../modules/AwsModule'
 import { ConceptsModule } from '../modules/ConceptsModule'
 import { DatabaseModule } from '../modules/database/DatabaseModule'
+import { RedisModule } from '../modules/RedisModule'
 import { DockerModule } from '../modules/DockerModule'
 import { KafkaModule } from '../modules/kafka/KafkaModule'
 import { NetworksModule } from '../modules/NetworksModule'
@@ -21,6 +22,7 @@ const MODULES = [
   { id: 'overview', label: 'Visão geral', icon: 'overview' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal' },
   { id: 'database', label: 'Banco de dados', icon: 'database' },
+  { id: 'redis', label: 'Redis', icon: 'redis' },
   { id: 'docker', label: 'Docker', icon: 'docker' },
   { id: 'networks', label: 'Redes', icon: 'network' },
   { id: 'architecture', label: 'Arquitetura', icon: 'architecture' },
@@ -111,6 +113,7 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
+                {active === 'redis' && <RedisModule projectId={projectId} />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
                 {active === 'networks' && <NetworksModule projectId={projectId} />}
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}

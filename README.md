@@ -2,6 +2,14 @@
 
 App de desktop para desenvolvedores: projetos, bancos, Docker, arquitetura e ambientes num lugar só.
 
+## Área de trabalho
+
+Use **Ctrl+K** para buscar projetos e conexões. Abra uma pasta pelo botão **Abrir pasta** ou cadastre um banco, Kafka ou AWS em **Nova conexão**.
+
+- **SQL** permite filtrar o esquema, abrir abas, consultar o histórico da sessão e exportar resultados em CSV ou JSON. Use **Ctrl+Enter** para executar a seleção ou a consulta.
+- **Redis** permite salvar perfis sem senha e consultar chaves, tipo, TTL e prévias dos valores.
+- **Docker** reúne métricas e controles de containers, imagens, redes, volumes e builds. Confira o contexto ativo antes de excluir recursos.
+
 ## Rodar
 
 Precisa do Node.js 22 ou mais novo. No Linux, também de `python3`, `make` e `g++`, para compilar o terminal.
@@ -19,6 +27,7 @@ O Docker é opcional: sem ele, o app abre e avisa que não conseguiu ler os cont
 | --------------------- | ------------------------------------- |
 | `npm run dev`         | Abre o app em modo de desenvolvimento |
 | `npm run typecheck`   | Confere os tipos                      |
+| `npm test`            | Executa os testes                     |
 | `npm run lint`        | Roda o linter                         |
 | `npm run build:win`   | Gera o instalador do Windows          |
 | `npm run build:linux` | Gera o AppImage e o .deb              |

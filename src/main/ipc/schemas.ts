@@ -1,5 +1,28 @@
 import { z } from 'zod'
 
+export const redisEndpoint = z.object({
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[a-zA-Z0-9.:-]+$/),
+  port: z.number().int().min(1).max(65535),
+  tls: z.boolean(),
+  user: z.string().max(256),
+  password: z.string().max(4096),
+  db: z.number().int().min(0).max(65535)
+})
+export const redisProfiles = z
+  .array(redisEndpoint.omit({ password: true }).extend({ name: z.string().trim().min(1).max(64) }))
+  .max(100)
+export const redisScan = z.tuple([
+  redisEndpoint,
+  z.string().max(256),
+  z.string().regex(/^\d{1,20}$/)
+])
+export const redisInspect = z.tuple([redisEndpoint, z.string().max(4096)])
+
 export const projectId = z.uuid()
 
 export const agentId = z.enum(['claude', 'codex'])
@@ -29,7 +52,7 @@ export const queryRun = z.tuple([
 // Nunca começa com "-", para não ser lido pelo Docker como uma opção
 export const containerId = z.string().regex(/^[a-zA-Z0-9][\w.-]*$/)
 
-export const containerAction = z.enum(['start', 'stop', 'restart'])
+export const containerAction = z.enum(['start', 'stop', 'restart', 'pause', 'unpause', 'rm'])
 
 export const graph = z.object({
   nodes: z
@@ -120,4 +143,26 @@ export const connection = z.discriminatedUnion('kind', [
   }),
   z.object({ ...connectionBase, kind: z.literal('kafka'), brokers }),
   z.object({ ...connectionBase, kind: z.literal('aws'), ...awsSettings.shape })
+])
+
+const image = z
+  .string()
+  .max(512)
+  .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.:@/-]*$/, 'Referência de imagem inválida')
+const tcp = z.number().int().min(1).max(65535)
+export const dockerOperation = z.union([
+  z.object({ type: z.enum(['pull', 'build', 'model', 'removeImage']), value: image }),
+  z.object({
+    type: z.enum(['network', 'volume', 'removeNetwork', 'removeVolume']),
+    value: containerId.max(255)
+  }),
+  z
+    .object({
+      type: z.literal('run'),
+      value: image,
+      name: containerId.max(255).optional(),
+      host: tcp.optional(),
+      port: tcp.optional()
+    })
+    .refine((o) => !!o.host === !!o.port, 'Informe as duas portas ou deixe ambas vazias')
 ])

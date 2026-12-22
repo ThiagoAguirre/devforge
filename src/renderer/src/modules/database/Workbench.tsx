@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { DatabaseConnection } from '@shared/connections'
 import type { QueryResult, SchemaTable } from '@shared/database'
 import type { Result } from '@shared/types'
@@ -9,7 +9,7 @@ import { browseQuery, isDangerous } from '../../lib/sql'
 import { ResultTable } from './ResultTable'
 
 /** Consulta em andamento de cada conexão, para não se perder ao sair da tela. */
-const queries = new Map<string, string>()
+const queries = new Map<string, { drafts: string[]; active: number }>()
 
 interface WorkbenchProps {
   projectId: string | null
@@ -19,20 +19,55 @@ interface WorkbenchProps {
 export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.Element {
   const { id, kind, readOnly } = connection
   const schema = useRemote(useCallback(() => window.devforge.database.schema(id), [id]))
-  const [text, setTextState] = useState(() => queries.get(id) ?? '')
+  const [filter, setFilter] = useState('')
+  const visibleTables = useMemo(() => {
+    const term = filter.trim().toLowerCase()
+    if (!term) return schema.data
+    return schema.data?.filter(
+      (table) =>
+        `${table.schema}.${table.name}`.toLowerCase().includes(term) ||
+        table.columns.some((column) => column.name.toLowerCase().includes(term))
+    )
+  }, [schema.data, filter])
+  type Page = { table: SchemaTable; index: number }
+  const [history, setHistory] = useState<string[]>([])
+  type Tab = { more?: boolean; page?: Page; id: number; text: string; result: QueryResult | null }
+  const [session] = useState(() => queries.get(id) ?? { drafts: [''], active: 0 })
+  const next = useRef(session.drafts.length + 1)
+  const [tabs, setTabs] = useState<Tab[]>(() =>
+    session.drafts.map((text, index) => ({ id: index + 1, text, result: null }))
+  )
+  const [active, setActive] = useState(session.active + 1)
+  useEffect(() => {
+    queries.set(id, {
+      drafts: tabs.map((tab) => tab.text),
+      active: tabs.findIndex((tab) => tab.id === active)
+    })
+  }, [id, tabs, active])
+  const { text, result, page, more } = tabs.find((tab) => tab.id === active)!
+  const update = (patch: Partial<Tab>, target = active): void =>
+    setTabs((list) => list.map((tab) => (tab.id === target ? { ...tab, ...patch } : tab)))
+  const setText = (value: string): void => update({ text: value, page: undefined })
+  const add = (value = ''): number => {
+    const id = next.current++
+    setTabs((list) => [...list, { id, text: value, result: null }])
+    setActive(id)
+    action.clear()
+    return id
+  }
+  const close = (tab: Tab): void => {
+    if (tab.text.trim() && !window.confirm('Fechar a consulta ' + tab.id + ' e descartar o texto?'))
+      return
+    const rest = tabs.filter((t) => t.id !== tab.id)
+    setTabs(rest)
+    if (active === tab.id) setActive(rest[rest.length - 1].id)
+    action.clear()
+  }
   const [request, setRequest] = useState('')
-  const [result, setResult] = useState<QueryResult | null>(null)
+
   const [pending, setPending] = useState<string | null>(null)
   const action = useAction()
   const selection = useRef<() => string>(() => '')
-
-  const setText = useCallback(
-    (value: string): void => {
-      queries.set(id, value)
-      setTextState(value)
-    },
-    [id]
-  )
 
   const completion = useMemo(
     () =>
@@ -52,7 +87,7 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
     return done
   }
 
-  const run = async (query: string): Promise<void> => {
+  const run = async (query: string, target = active, navigation?: Page): Promise<void> => {
     if (action.busy) return
     if (
       kind !== 'mongo' &&
@@ -64,12 +99,20 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
     ) {
       return
     }
-    setResult(null)
+    const paging = navigation ?? (query === text ? page : undefined)
+    // Leia uma linha extra apenas no navegador de tabelas para detectar a última página.
+    const statement = paging ? browseQuery(paging.table, kind, paging.index, true) : query
+    update({ result: null, page: paging }, target)
     const done = await cancellable((requestId) =>
-      window.devforge.database.run(id, query, requestId)
+      window.devforge.database.run(id, statement, requestId)
     )
     if (!done) return
-    setResult(done.value)
+    const more = !!paging && done.value.rows.length > 100
+    update(
+      { result: more ? { ...done.value, rows: done.value.rows.slice(0, 100) } : done.value, more },
+      target
+    )
+    setHistory((old) => [query, ...old.filter((q) => q !== query)].slice(0, 30))
     if (done.value.affected !== null) void schema.reload()
   }
 
@@ -81,15 +124,18 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
         requestId
       )
     )
-    if (done) setText(done.value.text)
+    if (done) {
+      if (text.trim()) add(done.value.text)
+      else setText(done.value.text)
+    }
   }
 
-  const browse = (table: SchemaTable): void => {
-    const query = browseQuery(table, kind)
-    setText(query)
-    void run(query)
+  const browse = (table: SchemaTable, index = 0, replace = false): void => {
+    const query = browseQuery(table, kind, index)
+    const target = !replace && text.trim() && text !== query ? add(query) : active
+    update({ text: query }, target)
+    void run(query, target, kind === 'mongo' ? undefined : { table, index })
   }
-
   return (
     <div className="workbench">
       <aside className="panel tables" aria-label="Tabelas">
@@ -99,14 +145,30 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
             Atualizar
           </button>
         </div>
+        <input
+          type="search"
+          className="schema-search"
+          aria-label="Filtrar tabelas, coleções ou colunas"
+          placeholder={kind === 'mongo' ? 'Buscar coleção' : 'Buscar tabela ou coluna'}
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+        />
         <div className="tables-list">
           {schema.error && <p className="hint pad">{schema.error}</p>}
           {schema.loading && !schema.data && <p className="hint pad">Carregando…</p>}
           {schema.data?.length === 0 && <p className="hint pad">Este banco está vazio.</p>}
-          {schema.data?.map((table) => (
+          {Boolean(schema.data?.length) && visibleTables?.length === 0 && (
+            <p className="hint pad" role="status">
+              Nenhum resultado.
+            </p>
+          )}
+          {visibleTables?.map((table) => (
             <details key={`${table.schema}.${table.name}`}>
               <summary>
-                <span title={`${table.schema}.${table.name}`}>{table.name}</span>
+                <span title={`${table.schema}.${table.name}`}>
+                  {kind === 'postgres' && table.schema !== 'public' ? table.schema + '.' : ''}
+                  {table.name}
+                </span>
                 {table.type === 'view' && <small>view</small>}
               </summary>
               <button className="text-button" disabled={action.busy} onClick={() => browse(table)}>
@@ -128,6 +190,35 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
         </div>
       </aside>
       <div className="query">
+        <div className="query-tabs">
+          {tabs.map((tab) => (
+            <div key={tab.id} className={tab.id === active ? 'selected' : ''}>
+              <button
+                disabled={action.busy}
+                aria-pressed={tab.id === active}
+                onClick={() => {
+                  setActive(tab.id)
+                  action.clear()
+                }}
+              >
+                Consulta {tab.id}
+              </button>
+              {tabs.length > 1 && (
+                <button
+                  disabled={action.busy}
+                  aria-label={'Fechar consulta ' + tab.id}
+                  onClick={() => close(tab)}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+          ))}
+          <button aria-label="Nova consulta" disabled={action.busy} onClick={() => add()}>
+            ＋
+          </button>
+        </div>
+
         <form className="ask" onSubmit={generate}>
           <input
             aria-label="Descreva a consulta que você quer"
@@ -141,6 +232,7 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
         </form>
         <div className="panel editor-panel">
           <CodeEditor
+            key={active}
             kind={kind}
             value={text}
             completion={completion}
@@ -157,6 +249,51 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
           >
             Rodar
           </button>
+          {history.length > 0 && (
+            <select
+              aria-label="Histórico de consultas"
+              disabled={action.busy}
+              value=""
+              onChange={(e) => add(history[Number(e.target.value)])}
+            >
+              <option disabled value="">
+                Histórico
+              </option>
+              {history.map((q, i) => (
+                <option key={i} value={i}>
+                  {q.slice(0, 80)}
+                </option>
+              ))}
+            </select>
+          )}
+          {kind !== 'mongo' && (
+            <button
+              className="button small"
+              disabled={action.busy || !/^\s*select\b/i.test(text)}
+              onClick={() => void run('EXPLAIN ' + text)}
+            >
+              Plano
+            </button>
+          )}
+          {page && (
+            <>
+              <button
+                className="button small"
+                disabled={!page.index || action.busy}
+                onClick={() => browse(page.table, page.index - 1, true)}
+              >
+                Anterior
+              </button>
+              <span>Página {page.index + 1}</span>
+              <button
+                className="button small"
+                disabled={action.busy || !result || !more}
+                onClick={() => browse(page.table, page.index + 1, true)}
+              >
+                Próxima
+              </button>
+            </>
+          )}
           {pending && (
             <button
               className="button small"
@@ -165,14 +302,16 @@ export function Workbench({ projectId, connection }: WorkbenchProps): React.JSX.
               Cancelar
             </button>
           )}
-          <span className="hint">
-            {action.busy
-              ? 'Trabalhando…'
-              : 'Ctrl+Enter roda. Selecione um trecho para rodar só ele.'}
-          </span>
+          {!page && (
+            <span className="hint">
+              {action.busy
+                ? 'Trabalhando…'
+                : 'Ctrl+Enter roda. Selecione um trecho para rodar só ele.'}
+            </span>
+          )}
         </div>
         <ErrorBox>{action.error}</ErrorBox>
-        {result && <ResultTable result={result} />}
+        {result && <ResultTable key={active} result={result} />}
         {!result && !action.error && !action.busy && text === '' && (
           <Empty title="Escreva uma consulta">
             Ou abra uma tabela ao lado e clique em &ldquo;Ver dados&rdquo;.

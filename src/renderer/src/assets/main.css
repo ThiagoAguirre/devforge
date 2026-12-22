@@ -598,8 +598,8 @@ legend {
 .project {
   display: flex;
   flex-direction: column;
-  gap: 28px;
-  padding: 36px 48px;
+  gap: 20px;
+  padding: 26px clamp(20px, 3vw, 44px);
 }
 
 .project > * {
@@ -1021,6 +1021,16 @@ td.null {
 
 .tables {
   position: relative;
+}
+
+.schema-search {
+  margin: 10px 12px 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font-size: 13px;
 }
 
 .tables-list {

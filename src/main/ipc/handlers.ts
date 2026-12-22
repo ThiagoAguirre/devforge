@@ -10,6 +10,7 @@ import { findAgent } from '../modules/ai/infra/agent-detector'
 import { askAgent } from '../modules/ai/infra/agent-runner'
 import { chatPrompt, onlyCode, queryPrompt } from '../modules/ai/domain/prompt'
 import { detectGraph } from '../modules/architecture/infra/graph-builder'
+import * as redis from '../modules/redis/client'
 import * as aws from '../modules/aws/infra/aws-client'
 import type { ConnectionService } from '../modules/connections/application/connection-service'
 import type { DatabaseService } from '../modules/database/application/database-service'
@@ -147,7 +148,25 @@ export function createHandlers(services: Services): Handlers {
         return requests.run(requestId, (signal) => databases.run(databaseOf(id), text, signal))
       }
     },
+    redis: {
+      profiles: (id) =>
+        schemas.redisProfiles.parse(settings.get(scope(id), 'redis.profiles') ?? []),
+      saveProfiles: (id, profiles) => {
+        settings.set(scope(id), 'redis.profiles', schemas.redisProfiles.parse(profiles))
+        return null
+      },
+      scan: (...args) => redis.scan(...schemas.redisScan.parse(args)),
+      inspect: (...args) => redis.inspect(...schemas.redisInspect.parse(args))
+    },
     docker: {
+      usage: engine.usage,
+      report: engine.report,
+      execute: async (input) => {
+        const op = schemas.dockerOperation.parse(input)
+        if (op.type !== 'build') return engine.execute(op)
+        const folder = await pickFolder('Escolha o contexto do build com Dockerfile')
+        return folder ? engine.execute(op, folder) : 'Build cancelado'
+      },
       containers: (id) => engine.listContainers(folder(id)),
       logs: (id) => engine.containerLogs(schemas.containerId.parse(id)),
       act: async (id, action) => {
