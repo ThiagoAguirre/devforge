@@ -284,12 +284,3 @@ export function parseDesign(raw: string): Plan {
   if (!result.scenarios || result.ignored.length) fail()
   return plan('Sugestão da IA', graph)
 }
-export const icons = {
-  client: 'user',
-  external: 'cloud',
-  service: 'network',
-  module: 'overview',
-  queue: 'kafka',
-  database: 'database',
-  cache: 'redis'
-} as const

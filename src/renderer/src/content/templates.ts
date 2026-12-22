@@ -1,4 +1,4 @@
-import type { ArchitectureGraph, NodeKind } from '@shared/architecture'
+import type { ArchitectureGraph, NodeKind } from '../../../shared/architecture'
 
 export interface ArchitectureTemplate {
   id: string

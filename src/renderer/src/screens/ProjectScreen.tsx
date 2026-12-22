@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { RunCommand, TerminalTarget } from '@shared/types'
 import type { IconName } from '../components/Icon'
+import { HelpButton, ModuleHelp } from '../components/ModuleHelp'
 import { Sidebar } from '../components/Sidebar'
 import { ErrorBox } from '../components/ui'
 import { useAction, useRemote } from '../lib/remote'
@@ -8,8 +9,11 @@ import { ArchitectureModule } from '../modules/architecture/ArchitectureModule'
 import { AskBox } from '../modules/AskBox'
 import { AwsModule } from '../modules/AwsModule'
 import { ConceptsModule } from '../modules/ConceptsModule'
+import { EnvironmentsModule } from '../modules/EnvironmentsModule'
 import { DatabaseModule } from '../modules/database/DatabaseModule'
 import { RedisModule } from '../modules/RedisModule'
+import { HttpModule } from '../modules/http/HttpModule'
+import { GitModule } from '../modules/git/GitModule'
 import { DockerModule } from '../modules/DockerModule'
 import { KafkaModule } from '../modules/kafka/KafkaModule'
 import { Overview } from '../modules/Overview'
@@ -20,9 +24,12 @@ const REFRESH_MS = 5000
 const MODULES = [
   { id: 'overview', label: 'Visão geral', icon: 'overview', group: 'Projeto' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal', group: 'Projeto' },
+  { id: 'git', label: 'Git', icon: 'branch', group: 'Projeto' },
+  { id: 'environments', label: 'Variáveis', icon: 'key', group: 'Projeto' },
   { id: 'database', label: 'Banco de dados', icon: 'database', group: 'Dados' },
   { id: 'redis', label: 'Redis', icon: 'redis', group: 'Dados' },
   { id: 'kafka', label: 'Kafka', icon: 'kafka', group: 'Dados' },
+  { id: 'http', label: 'Cliente HTTP', icon: 'code', group: 'Dados' },
   { id: 'docker', label: 'Docker', icon: 'docker', group: 'Infraestrutura' },
   { id: 'aws', label: 'AWS', icon: 'cloud', group: 'Infraestrutura' },
   { id: 'architecture', label: 'Arquitetura', icon: 'architecture', group: 'Arquitetura' },
@@ -77,11 +84,15 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
         items={MODULES.map((item) => ({ ...item, onSelect: () => open(item.id) }))}
       />
       <main className={`project ${active}`}>
-        <header>
-          <div className="eyebrow">{MODULES.find((item) => item.id === active)!.label}</div>
-          <h1>{overview?.project.name ?? '…'}</h1>
-          <div className="path">{overview?.project.path}</div>
+        <header className="with-action">
+          <div>
+            <div className="eyebrow">{MODULES.find((item) => item.id === active)!.label}</div>
+            <h1>{overview?.project.name ?? '…'}</h1>
+            <div className="path">{overview?.project.path}</div>
+          </div>
+          <HelpButton topic={active} />
         </header>
+        <ModuleHelp topic={active} />
         <ErrorBox>{action.error ?? error}</ErrorBox>
         {overview && (
           <>
@@ -90,6 +101,7 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
                 overview={overview}
                 onSql={() => open('database')}
                 onArchitecture={() => open('architecture')}
+                onEnvironments={() => open('environments')}
                 onRun={runCommand}
                 onReveal={() => void action.run(window.devforge.projects.reveal(projectId))}
                 onChangeFolder={changeFolder}
@@ -111,7 +123,10 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
+                {active === 'git' && <GitModule projectId={projectId} />}
+                {active === 'environments' && <EnvironmentsModule projectId={projectId} />}
                 {active === 'redis' && <RedisModule projectId={projectId} />}
+                {active === 'http' && <HttpModule projectId={projectId} />}
                 {active === 'docker' && <DockerModule projectId={projectId} />}
                 {active === 'architecture' && <ArchitectureModule projectId={projectId} />}
                 {active === 'concepts' && <ConceptsModule projectId={projectId} />}

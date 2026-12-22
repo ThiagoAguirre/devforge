@@ -7,10 +7,13 @@ import { ErrorBox } from '../components/ui'
 import { describe, iconOf, kindLabelOf } from '../lib/connections'
 import { useAction, useRemote } from '../lib/remote'
 import { matches } from '../lib/search'
-import { forgetStudio } from '../modules/architecture/storage'
+import { forgetSimulator } from '../modules/architecture/storage'
+import { CloneDialog } from './CloneDialog'
 import type { HomeSection } from './HomeScreen'
 
 interface StartProps {
+  /** Já abre o formulário para uma conexão deste tipo */
+  initialKind: ConnectionKind | null
   onConnection: (id: string) => void
   onProject: (id: string) => void
   onTool: (section: HomeSection) => void
@@ -43,6 +46,12 @@ const TOOLS: {
     detail: 'Containers, imagens, volumes e redes.',
     section: 'docker'
   },
+  {
+    icon: 'code',
+    title: 'Cliente HTTP',
+    detail: 'Teste APIs e guarde as requisições.',
+    section: 'http'
+  },
   { icon: 'cloud', title: 'AWS', detail: 'Veja os recursos de uma conta.', connect: 'aws' },
   {
     icon: 'architecture',
@@ -52,10 +61,16 @@ const TOOLS: {
   }
 ]
 
-export function Start({ onConnection, onProject, onTool }: StartProps): React.JSX.Element {
+export function Start({
+  initialKind,
+  onConnection,
+  onProject,
+  onTool
+}: StartProps): React.JSX.Element {
   const connections = useRemote(useCallback(() => window.devforge.connections.list(), []))
   const projects = useRemote(useCallback(() => window.devforge.projects.list(), []))
-  const [editing, setEditing] = useState<Connection | ConnectionKind | null>(null)
+  const [editing, setEditing] = useState<Connection | ConnectionKind | null>(initialKind)
+  const [cloning, setCloning] = useState(false)
   const action = useAction()
 
   const projectName = (id: string | null): string | undefined =>
@@ -68,17 +83,27 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
 
   const forget = async (project: Project): Promise<void> => {
     const own = connections.data?.filter((item) => item.projectId === project.id).length ?? 0
+    const diagrams = await action.run(window.devforge.architecture.diagrams(project.id))
+    if (!diagrams) return
+    // Se o cofre não abrir, as requisições já não podem ser lidas nem perdidas
+    const http = await window.devforge.http.collection(project.id)
+    const requests = http.ok ? http.value.requests.filter((item) => item.url).length : 0
+    const lost = [
+      own > 0 && `as conexões salvas nele (${own})`,
+      diagrams.value.length > 0 && `os diagramas dele (${diagrams.value.length})`,
+      requests > 0 && `as requisições HTTP dele (${requests})`
+    ].filter(Boolean)
     // Só pergunta quando há algo a perder: os arquivos do projeto nunca são apagados
     if (
-      own > 0 &&
+      lost.length > 0 &&
       !window.confirm(
-        `Tirar "${project.name}" da lista também apaga as conexões salvas nele (${own}). Os arquivos da pasta ficam. Continuar?`
+        `Tirar "${project.name}" da lista também apaga ${lost.join(', ')}. Os arquivos da pasta ficam. Continuar?`
       )
     ) {
       return
     }
     if (await action.run(window.devforge.projects.forget(project.id))) {
-      forgetStudio(project.id)
+      forgetSimulator(project.id)
     }
     await Promise.all([projects.reload(), connections.reload()])
   }
@@ -86,7 +111,7 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
   const [search, setSearch] = useState('')
   const searchInput = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    if (editing) return
+    if (editing || cloning) return
     const focusSearch = (event: KeyboardEvent): void => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
@@ -96,7 +121,7 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
     }
     window.addEventListener('keydown', focusSearch)
     return () => window.removeEventListener('keydown', focusSearch)
-  }, [editing])
+  }, [editing, cloning])
 
   const searching = search.trim() !== ''
   const visibleProjects = projects.data?.filter(({ name, path }) => matches(search, name, path))
@@ -132,6 +157,9 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
           </label>
           <button className="button small" onClick={() => setEditing('postgres')}>
             <Icon name="plus" size={16} /> Nova conexão
+          </button>
+          <button className="button small" onClick={() => setCloning(true)}>
+            <Icon name="branch" size={16} /> Clonar
           </button>
           <button className="button small primary" onClick={addProject} disabled={action.busy}>
             <Icon name="folder" size={16} /> Abrir pasta
@@ -226,6 +254,8 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
           ))}
         </div>
       </section>
+
+      {cloning && <CloneDialog onProject={onProject} onClose={() => setCloning(false)} />}
 
       {editing && (
         <ConnectionForm

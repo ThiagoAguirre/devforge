@@ -10,6 +10,7 @@ interface OverviewProps {
   overview: ProjectOverview
   onSql: () => void
   onArchitecture: () => void
+  onEnvironments: () => void
   onRun: (command: RunCommand) => void
   onReveal: () => void
   onChangeFolder: () => void
@@ -124,6 +125,9 @@ export function Overview(props: OverviewProps): React.JSX.Element {
                   {environment.name}
                 </span>
               ))}
+              <button className="text-button" onClick={props.onEnvironments}>
+                Comparar variáveis
+              </button>
             </div>
           ) : (
             <>

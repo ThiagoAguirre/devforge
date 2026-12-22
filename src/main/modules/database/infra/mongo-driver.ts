@@ -8,19 +8,22 @@ import {
   type Credentials,
   type DatabaseDriver
 } from '../domain/driver'
+import { mongoAddress } from '../domain/mongo-address'
 import { parseMongoQuery } from '../domain/mongo-query'
 
 const SAMPLE_SIZE = 20
 
 async function withClient<T>(c: Credentials, action: (m: MongoClient) => Promise<T>): Promise<T> {
   const tls = tlsOptions(c.ssl)
-  const client = new MongoClient(`mongodb://${c.host}:${c.port}/`, {
+  const { url, direct } = mongoAddress(c)
+  const client = new MongoClient(url, {
     auth: c.user ? { username: c.user, password: c.password } : undefined,
-    authSource: c.user ? 'admin' : undefined,
+    authSource: c.user ? c.mongo?.authSource || 'admin' : undefined,
     tls: tls !== null,
     tlsAllowInvalidCertificates: tls ? !tls.rejectUnauthorized : undefined,
     serverSelectionTimeoutMS: CONNECT_TIMEOUT_MS,
-    directConnection: true,
+    ...(c.mongo?.replicaSet && !c.mongo.srv && { replicaSet: c.mongo.replicaSet }),
+    ...(direct && { directConnection: true }),
     appName: 'DevForge'
   })
   try {
@@ -73,7 +76,8 @@ export const mongoDriver: DatabaseDriver = {
               name: field,
               type,
               primaryKey: field === '_id'
-            }))
+            })),
+            foreignKeys: []
           }
         })
       )

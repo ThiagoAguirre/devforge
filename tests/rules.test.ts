@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { knownValue, applyDefaults } from '../src/main/modules/docker/domain/compose'
 import { suggestConnection } from '../src/main/modules/database/domain/suggest-connection'
 import { record, redo, undo, type History } from '../src/renderer/src/lib/history'
 import { isDangerous } from '../src/renderer/src/lib/sql'
-import { serviceOf } from '../src/renderer/src/modules/architecture/services'
+import { serviceOf, SERVICES } from '../src/renderer/src/modules/architecture/services'
 
 test('Avisa antes de comandos que alcançam a tabela inteira', () => {
   for (const sql of [
@@ -113,4 +115,16 @@ test('O ícone segue o serviço, não uma palavra solta no nome', () => {
   assert.equal(id('Lambda da API'), 'lambda')
   assert.equal(id('SQS · Falhas'), 'sqs')
   assert.equal(id('Processa pedidos', 'lambda'), 'lambda')
+})
+
+test('O catálogo da AWS não repete serviço e reconhece cada nome', () => {
+  assert.equal(new Set(SERVICES.map((item) => item.id)).size, SERVICES.length)
+  for (const { id, label, names } of SERVICES) {
+    for (const name of [label, ...names]) assert.equal(serviceOf({ label: name })?.id, id, name)
+  }
+})
+
+test('Todo serviço do catálogo tem o ícone oficial', () => {
+  const icons = readdirSync(join('src', 'renderer', 'src', 'assets', 'aws'))
+  assert.deepEqual(icons.sort(), SERVICES.map((item) => item.id + '.svg').sort())
 })

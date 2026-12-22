@@ -1,3 +1,5 @@
+import type { ComposeService } from './types'
+
 export type ContainerAction = 'start' | 'stop' | 'restart' | 'pause' | 'unpause' | 'rm'
 
 export interface Container {
@@ -13,6 +15,19 @@ export interface Container {
   /** Faz parte do Docker Compose deste projeto */
   inProject: boolean
 }
+
+/** Um ambiente inteiro do Docker Compose */
+export interface ComposeStack {
+  name: string
+  /** É o arquivo da pasta do projeto aberto */
+  own: boolean
+  detail: string
+  services: ComposeService[]
+  problem: string | null
+}
+
+/** `up` e `build` leem o arquivo, então só valem para o ambiente do projeto aberto */
+export type ComposeAction = 'up' | 'build' | 'pull' | 'start' | 'stop' | 'restart' | 'down'
 
 export interface DockerInventory {
   images: { id: string; name: string; size: string; created: string }[]

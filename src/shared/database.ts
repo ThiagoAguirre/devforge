@@ -12,6 +12,17 @@ export interface DatabaseFields {
   database: string
   ssl: SslMode
   readOnly: boolean
+  /** Só para MongoDB */
+  mongo?: MongoOptions
+}
+
+export interface MongoOptions {
+  /** Endereço mongodb+srv, como o do Atlas: os servidores vêm do DNS */
+  srv: boolean
+  /** Banco onde o usuário foi criado; vazio usa admin */
+  authSource: string
+  /** Vazio conecta direto no servidor informado */
+  replicaSet: string
 }
 
 export type ConnectionSuggestion = DatabaseFields & {
@@ -25,6 +36,29 @@ export interface SchemaTable {
   name: string
   type: 'table' | 'view' | 'collection'
   columns: { name: string; type: string; primaryKey: boolean }[]
+  foreignKeys: ForeignKey[]
+}
+
+/** As colunas daqui apontam, na mesma ordem, para as de outra tabela */
+export interface ForeignKey {
+  columns: string[]
+  schema: string
+  table: string
+  references: string[]
+}
+
+export type RowValues = Record<string, string | null>
+
+/** Uma alteração feita na tabela. `key` são os valores da chave primária. */
+export type RowChange =
+  | { type: 'insert'; values: RowValues }
+  | { type: 'update'; key: RowValues; values: RowValues }
+  | { type: 'delete'; key: RowValues }
+
+export interface FavoriteQuery {
+  id: string
+  name: string
+  text: string
 }
 
 export interface QueryResult {

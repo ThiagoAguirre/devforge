@@ -1,7 +1,8 @@
 import type { AwsSettings } from './aws'
 import type { DatabaseFields } from './database'
+import type { KafkaServer } from './kafka'
 
-export type KafkaFields = { name: string; kind: 'kafka'; brokers: string }
+export type KafkaFields = { name: string; kind: 'kafka' } & KafkaServer
 export type AwsFields = { name: string; kind: 'aws' } & AwsSettings
 export type ConnectionFields = DatabaseFields | KafkaFields | AwsFields
 export type ConnectionKind = ConnectionFields['kind']
@@ -21,7 +22,7 @@ export type ConnectionInput = ConnectionFields & {
   /** Ausente ao criar */
   id?: string
   projectId: string | null
-  /** Só para bancos. Ausente mantém a senha que já estava salva */
+  /** Só para bancos e Kafka. Ausente mantém a senha que já estava salva */
   password?: string
 }
 
@@ -37,3 +38,6 @@ export const isDatabase = <T extends { kind: ConnectionKind }>(
   connection: T
 ): connection is Extract<T, { kind: DatabaseFields['kind'] }> =>
   connection.kind !== 'kafka' && connection.kind !== 'aws'
+
+export const usesPassword = (fields: ConnectionFields): boolean =>
+  isDatabase(fields) || (fields.kind === 'kafka' && fields.login !== 'none')

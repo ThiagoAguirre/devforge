@@ -507,7 +507,7 @@
   padding: 8px 10px;
 }
 
-.engine nav button:nth-child(6) {
+.engine nav button:nth-child(8) {
   margin-top: var(--space-3);
 }
 
@@ -613,7 +613,7 @@
 
 .engine-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 84px 262px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 84px 330px;
   align-items: center;
   gap: var(--space-3);
   padding: 10px 14px;
@@ -672,6 +672,10 @@
   background: var(--panel);
 }
 
+.network > .toolbar {
+  margin-top: var(--space-3);
+}
+
 .network ul {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
@@ -715,7 +719,7 @@
     flex-flow: row wrap;
   }
 
-  .engine nav button:nth-child(6) {
+  .engine nav button:nth-child(8) {
     margin: 0;
   }
 }
@@ -769,4 +773,728 @@
 .log small {
   display: block;
   color: var(--muted);
+}
+
+/* Cliente HTTP */
+.http textarea {
+  resize: vertical;
+  font: 13px/1.6 var(--mono);
+}
+
+.pairs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.menu .http-item {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+
+.http-item small {
+  width: 52px;
+  font: 600 11px/1.5 var(--mono);
+}
+
+.http-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.http-ok {
+  color: var(--ok);
+}
+
+.http-bad {
+  color: var(--red-text);
+}
+
+/* Edição na tabela */
+td.editable {
+  cursor: cell;
+}
+
+td.changed,
+tr.added td {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+tr.removed td:not(:last-child) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+td.editing {
+  overflow: visible;
+  padding: 2px 6px;
+}
+
+td.editing textarea {
+  min-width: 180px;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  vertical-align: middle;
+}
+
+/* Diagrama das tabelas */
+.db-map {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.db-map .diagram {
+  min-height: 420px;
+}
+
+.db-table {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.db-table strong {
+  display: block;
+  padding: 0 10px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+  font-size: 13px;
+  line-height: 33px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-table div:not(.react-flow__handle) {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 10px;
+}
+
+.db-table :is(span, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-table :is(small, em) {
+  color: var(--muted);
+}
+
+.db-table em {
+  padding: 0 10px;
+}
+
+/* Variáveis de ambiente */
+.environments,
+.environments > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.environments .check {
+  align-items: center;
+  font-size: 13.5px;
+}
+
+.env-table thead th {
+  vertical-align: top;
+  z-index: 2;
+}
+
+.env-table code {
+  color: var(--text);
+}
+
+.env-table thead small {
+  display: block;
+}
+
+.env-table thead button {
+  padding: 2px 0;
+  color: var(--red-text);
+}
+
+/* O nome fica à vista quando há muitos arquivos */
+.env-table tr > :first-child {
+  position: sticky;
+  left: 0;
+  background: var(--raised);
+}
+
+.env-table thead tr > :first-child {
+  z-index: 3;
+}
+
+.env-state {
+  color: var(--muted);
+}
+
+.env-state.is-filled {
+  color: var(--ok);
+}
+
+.env-state.is-empty,
+.env-state.is-missing {
+  font-weight: 600;
+  color: var(--red-text);
+}
+
+/* Explicação de cada tela */
+.with-action > .button {
+  flex: none;
+}
+
+.module-help {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.module-help > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--red-text);
+}
+
+.module-help > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.module-help > .button {
+  flex: none;
+}
+
+.module-help :is(p, ul) {
+  max-width: 80ch;
+}
+
+.module-help ul,
+.guide ul {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13.5px;
+  list-style: disc;
+}
+
+.module-help .hint {
+  margin-top: 6px;
+}
+
+/* Guia */
+.guide,
+.guide > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.guide {
+  gap: var(--space-5);
+}
+
+.guide > .toolbar input {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.guide-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+
+.guide .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+
+.guide h3 svg {
+  color: var(--red-text);
+}
+
+.guide .card p {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.guide .card .guide-tip {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.guide .card footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 32px;
+  margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+.guide .card .button {
+  margin-top: 0;
+}
+
+/* Boas-vindas */
+.welcome-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 200px;
+}
+
+.welcome footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.welcome footer .hint {
+  margin-right: auto;
+}
+
+.welcome-places {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.welcome-places li {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+}
+
+.welcome-places strong {
+  display: block;
+  color: var(--text);
+}
+
+.welcome svg {
+  flex: none;
+}
+
+.welcome-body svg {
+  color: var(--red-text);
+}
+
+.welcome-topics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px var(--space-3);
+}
+
+.welcome-topics li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* Backup do app */
+.backup {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  gap: var(--space-3);
+}
+
+.backup .check strong {
+  display: block;
+}
+
+.backup .check span {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.backup .check strong,
+.backup .check span:not(:has(strong)) {
+  color: var(--text);
+}
+
+.card.backup .button {
+  margin-top: 0;
+}
+
+.backup .toolbar .hint {
+  overflow-wrap: anywhere;
+}
+
+.backup-parts div {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.backup-parts small {
+  color: var(--muted);
+}
+
+/* Git */
+.git-bar > strong {
+  overflow-wrap: anywhere;
+}
+
+.git-bar .toolbar.end,
+.toolbar .toolbar.end {
+  margin-left: auto;
+}
+
+.git-changes {
+  display: grid;
+  grid-template-columns: minmax(260px, 360px) minmax(0, 1fr);
+  flex: 1;
+  gap: var(--space-3);
+  height: max(420px, calc(100vh - 270px));
+  min-height: 0;
+}
+
+.git-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.git-lists {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+.git-files-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px 6px 6px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--raised);
+}
+
+.git-files-title h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.git-files-title h3 span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.git-files li {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+
+.git-files li:hover {
+  background: var(--raised);
+}
+
+.git-files .icon-button {
+  width: 28px;
+  height: 28px;
+}
+
+.git-file {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 4px 6px 14px;
+  text-align: left;
+}
+
+.git-files li:has([aria-current='true']),
+.git-log [aria-current='true'] {
+  background: var(--red-soft);
+}
+
+.git-letter {
+  flex: none;
+  width: 14px;
+  font: 600 12.5px var(--mono);
+  color: var(--muted);
+}
+
+.git-letter.is-A {
+  color: var(--ok);
+}
+
+.git-letter:is(.is-D, .is-U) {
+  color: var(--red-text);
+}
+
+.git-name {
+  min-width: 0;
+  font-size: 13.5px;
+}
+
+.git-name,
+.git-name small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.git-name small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+
+.git-side form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.git-side textarea,
+.git-search {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+  resize: vertical;
+}
+
+.git-diff {
+  min-height: 0;
+}
+
+.git-diff .path {
+  overflow-wrap: anywhere;
+}
+
+.diff {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 0;
+  overflow: auto;
+  font: 12.5px/1.6 var(--mono);
+}
+
+/* As cores acompanham a linha mais comprida quando rola para o lado */
+.diff > span {
+  display: block;
+  width: fit-content;
+  min-width: 100%;
+  padding: 0 14px;
+}
+
+.diff .added {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.diff .removed {
+  background: color-mix(in srgb, var(--red) 13%, transparent);
+}
+
+.diff :is(.meta, .place) {
+  color: var(--muted);
+}
+
+.diff .file {
+  margin-top: 10px;
+  font-weight: 600;
+}
+
+.diff .file:first-child {
+  margin-top: 0;
+}
+
+.git-log button {
+  display: block;
+  width: 100%;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.git-log button:hover {
+  background: var(--raised);
+}
+
+.git-log strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.git-log small,
+.git-rows small,
+.git-commit small {
+  color: var(--muted);
+}
+
+.git-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.git-commit {
+  max-height: 35%;
+  padding: 12px 14px;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.git-commit p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.git-rows {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+.git-rows li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 10px 14px;
+}
+
+.git-rows li + li {
+  border-top: 1px solid var(--line);
+}
+
+.git-rows li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.git-rows strong {
+  margin-right: 8px;
+  font-weight: 600;
+}
+
+.git-rows small {
+  display: block;
+}
+
+.git-rows .button {
+  flex: none;
+}
+
+.tag {
+  display: inline-block;
+  max-width: 100%;
+  margin-right: 4px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* GitHub e GitLab */
+a.button {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.forge-connect {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 620px;
+}
+
+.card.forge-connect .button {
+  margin-top: 0;
+}
+
+.forge-connect ol {
+  display: grid;
+  gap: 4px;
+  padding-left: 20px;
+  list-style: decimal;
+}
+
+.forge-connect a,
+.forge-checks a {
+  color: var(--red-text);
+  text-decoration: underline;
+}
+
+.check-state {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.check-state.is-success {
+  color: var(--ok);
+}
+
+.check-state.is-failure {
+  font-weight: 600;
+  color: var(--red-text);
+}
+
+.forge-body {
+  max-height: 34vh;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.forge-checks li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
 }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   isDatabase,
+  usesPassword,
   type Connection,
   type ConnectionFields,
   type ConnectionInput,
@@ -9,7 +10,7 @@ import {
 import { UserError } from '../../../core/errors'
 import { readAws } from '../../aws/infra/aws-client'
 import type { DatabaseService } from '../../database/application/database-service'
-import { readOverview, splitBrokers } from '../../kafka/infra/kafka-client'
+import { readOverview, type KafkaAccess } from '../../kafka/infra/kafka-client'
 import type { ConnectionStore } from '../infra/connection-store'
 
 export class ConnectionService {
@@ -34,12 +35,21 @@ export class ConnectionService {
     return { connection, password: this.store.password(id) }
   }
 
+  kafka(id: string): KafkaAccess {
+    const connection = this.get(id)
+    if (connection.kind !== 'kafka') throw new UserError('Essa conexão não é de um Kafka.')
+    return {
+      ...connection,
+      password: usesPassword(connection) ? this.store.password(id) : ''
+    }
+  }
+
   save(input: ConnectionInput): Connection {
     if (input.id && this.get(input.id).projectId !== input.projectId) {
       throw new UserError('Essa conexão é de outro projeto.')
     }
     const id = input.id ?? randomUUID()
-    const password = isDatabase(input) ? this.passwordFor(input) : null
+    const password = usesPassword(input) ? this.passwordFor(input) : null
     return this.store.save(id, input.projectId, fieldsOf(input), password)
   }
 
@@ -53,7 +63,10 @@ export class ConnectionService {
       return this.databases.version({ ...input, password: this.passwordFor(input) })
     }
     if (input.kind === 'kafka') {
-      const { topics } = await readOverview(splitBrokers(input.brokers))
+      const { topics } = await readOverview({
+        ...input,
+        password: usesPassword(input) ? this.passwordFor(input) : ''
+      })
       return `Kafka com ${topics.length} ${topics.length === 1 ? 'tópico' : 'tópicos'}`
     }
     return `conta ${(await readAws(input)).account}`
@@ -66,10 +79,16 @@ export class ConnectionService {
 
 function fieldsOf(input: ConnectionInput): ConnectionFields {
   const { name } = input
-  if (input.kind === 'kafka') return { name, kind: input.kind, brokers: input.brokers }
+  if (input.kind === 'kafka') {
+    const { kind, brokers, login, user, ssl } = input
+    return { name, kind, brokers, login, user, ssl }
+  }
   if (input.kind === 'aws') {
     return { name, kind: input.kind, profile: input.profile, region: input.region }
   }
-  const { kind, host, port, user, database, ssl, readOnly } = input
-  return { name, kind, host, port, user, database, ssl, readOnly }
+  const { kind, host, port, user, database, ssl, readOnly, mongo } = input
+  return {
+    ...{ name, kind, host, port, user, database, ssl, readOnly },
+    ...(kind === 'mongo' && { mongo })
+  }
 }
