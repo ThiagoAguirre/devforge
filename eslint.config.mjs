@@ -1,4 +1,5 @@
 import { defineConfig } from 'eslint/config'
+import { fixupConfigRules } from '@eslint/compat'
 import tseslint from '@electron-toolkit/eslint-config-ts'
 import eslintConfigPrettier from '@electron-toolkit/eslint-config-prettier'
 import eslintPluginReact from 'eslint-plugin-react'
@@ -8,8 +9,11 @@ import eslintPluginReactRefresh from 'eslint-plugin-react-refresh'
 export default defineConfig(
   { ignores: ['**/node_modules', '**/dist', '**/out', '_to_delete'] },
   tseslint.configs.recommended,
-  eslintPluginReact.configs.flat.recommended,
-  eslintPluginReact.configs.flat['jsx-runtime'],
+  // O eslint-plugin-react ainda usa funções que o ESLint 10 removeu; o fixup as devolve
+  fixupConfigRules([
+    eslintPluginReact.configs.flat.recommended,
+    eslintPluginReact.configs.flat['jsx-runtime']
+  ]),
   {
     settings: {
       react: {

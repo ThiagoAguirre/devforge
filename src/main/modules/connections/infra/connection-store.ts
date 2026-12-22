@@ -1,8 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite'
-import { safeStorage } from 'electron'
 import type { Connection, ConnectionFields } from '../../../../shared/connections'
 import { PLAIN_KAFKA } from '../../../../shared/kafka'
 import { UserError } from '../../../core/errors'
+import { hasVault, seal, unseal } from '../../../core/vault'
 
 interface Row {
   id: string
@@ -28,45 +28,51 @@ export class ConnectionStore {
     return row ? toConnection(row) : null
   }
 
-  password(id: string): string {
+  async password(id: string): Promise<string> {
     const inSession = this.sessionPasswords.get(id)
     if (inSession !== undefined) return inSession
     const sealed = this.row(id)?.password
     if (!sealed) {
       throw new UserError(
-        safeStorage.isEncryptionAvailable()
+        (await hasVault())
           ? 'Esta conexão está sem senha. Clique em Editar e digite.'
           : 'A senha não ficou salva porque este computador não tem um cofre de senhas. Clique em Editar e digite de novo.'
       )
     }
     try {
-      return safeStorage.decryptString(Buffer.from(sealed))
+      return await unseal(sealed)
     } catch {
       throw new UserError('Não consegui ler a senha salva. Clique em Editar e digite de novo.')
     }
   }
 
   /** `password` é null nas conexões que não usam senha, como AWS. */
-  save(
+  async save(
     id: string,
     projectId: string | null,
     fields: ConnectionFields,
     password: string | null
+  ): Promise<Connection> {
+    const sealed = password === null ? null : await seal(password)
+    return this.write(id, projectId, fields, password, sealed)
+  }
+
+  /** Grava de uma vez, para caber em uma transação. `sealed` é a senha já cifrada. */
+  write(
+    id: string,
+    projectId: string | null,
+    fields: ConnectionFields,
+    password: string | null,
+    sealed: Uint8Array | null
   ): Connection {
-    const canSeal = safeStorage.isEncryptionAvailable()
     this.sessionPasswords.delete(id)
-    if (password !== null && !canSeal) this.sessionPasswords.set(id, password)
+    if (password !== null && !sealed) this.sessionPasswords.set(id, password)
     this.db
       .prepare(
         `INSERT INTO connections (id, project_id, fields, password) VALUES (?, ?, ?, ?)
          ON CONFLICT (id) DO UPDATE SET fields = excluded.fields, password = excluded.password`
       )
-      .run(
-        id,
-        projectId,
-        JSON.stringify(fields),
-        password !== null && canSeal ? safeStorage.encryptString(password) : null
-      )
+      .run(id, projectId, JSON.stringify(fields), sealed)
     return this.find(id)!
   }
 

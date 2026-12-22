@@ -109,12 +109,12 @@ function createApp(): App {
   const connections = {
     list: () => [...saved.values()].map((item) => item.connection),
     find: (id: string) => saved.get(id)?.connection ?? null,
-    password: (id: string) => {
+    password: async (id: string) => {
       const password = saved.get(id)?.password
       if (password == null) throw new Error('sem senha')
       return password
     },
-    save: (
+    write: (
       id: string,
       projectId: string | null,
       fields: ConnectionFields,
@@ -127,8 +127,8 @@ function createApp(): App {
   } as unknown as ConnectionStore
   const collections = new Map<string, HttpCollection>()
   const http = {
-    read: (scope: string) => collections.get(scope) ?? { requests: [], variables: [] },
-    save: (scope: string, collection: HttpCollection) => void collections.set(scope, collection)
+    read: async (scope: string) => collections.get(scope) ?? { requests: [], variables: [] },
+    write: (scope: string, collection: HttpCollection) => void collections.set(scope, collection)
   } as unknown as HttpStore
   const settings = new SettingsStore(db)
   const projects = new SqliteProjectRepository(db)
@@ -138,7 +138,8 @@ function createApp(): App {
     connections,
     settings,
     new DiagramStore(settings),
-    http
+    http,
+    async (text) => Buffer.from(text)
   )
   return { backup, projects, connections, settings, http }
 }
@@ -157,43 +158,43 @@ const bank = (host: string): ConnectionFields => ({
 test('Exportar e importar traz tudo de volta, com senhas só no arquivo protegido', async () => {
   const from = createApp()
   from.projects.add(project(uuid(1), '/projetos/loja'))
-  from.connections.save(uuid(2), uuid(1), bank('localhost'), 'segredo')
+  from.connections.write(uuid(2), uuid(1), bank('localhost'), 'segredo', null)
   from.settings.set(`connection:${uuid(2)}`, 'favorites', [
     { id: uuid(3), name: 'Um', text: 'select 1' }
   ])
-  from.http.save(uuid(1), { requests: [], variables: [{ name: 'token', value: 'xyz' }] })
-  assert.doesNotMatch(JSON.stringify(from.backup.collect(false)), /segredo|xyz/)
+  from.http.write(uuid(1), { requests: [], variables: [{ name: 'token', value: 'xyz' }] }, null)
+  assert.doesNotMatch(JSON.stringify(await from.backup.collect(false)), /segredo|xyz/)
 
   // No outro computador a mesma pasta já é um projeto, com outro código
   const to = createApp()
   to.projects.add(project(uuid(9), '/projetos/loja'))
-  const content = JSON.parse(JSON.stringify(from.backup.collect(true)))
+  const content = JSON.parse(JSON.stringify(await from.backup.collect(true)))
   const summary = await to.backup.summarize(content)
   assert.deepEqual(summary.projects, { total: 1, existing: 1 })
   assert.equal(summary.passwords, 1)
   assert.deepEqual(summary.missingFolders, ['/projetos/loja'])
-  to.backup.restore(content, false)
+  await to.backup.restore(content, false)
   assert.equal(to.projects.list().length, 1)
   assert.equal(to.connections.find(uuid(2))?.projectId, uuid(9))
-  assert.equal(to.connections.password(uuid(2)), 'segredo')
-  assert.equal(to.http.read(uuid(9)).variables[0].value, 'xyz')
+  assert.equal(await to.connections.password(uuid(2)), 'segredo')
+  assert.equal((await to.http.read(uuid(9))).variables[0].value, 'xyz')
   assert.equal(to.settings.get<unknown[]>(`connection:${uuid(2)}`, 'favorites')?.length, 1)
 })
 
-test('Importar não leva a senha salva para outro servidor nem para pela metade', () => {
+test('Importar não leva a senha salva para outro servidor nem aceita um arquivo danificado', async () => {
   const app = createApp()
-  app.connections.save(uuid(2), null, bank('localhost'), 'segredo')
-  const content = JSON.parse(JSON.stringify(app.backup.collect(false)))
+  app.connections.write(uuid(2), null, bank('localhost'), 'segredo', null)
+  const content = JSON.parse(JSON.stringify(await app.backup.collect(false)))
   content.connections[0].name = 'Outro nome'
-  app.backup.restore(content, false)
+  await app.backup.restore(content, false)
   assert.equal(app.connections.find(uuid(2))?.name, 'Banco')
-  app.backup.restore(content, true)
+  await app.backup.restore(content, true)
   assert.equal(app.connections.find(uuid(2))?.name, 'Outro nome')
-  assert.equal(app.connections.password(uuid(2)), 'segredo')
+  assert.equal(await app.connections.password(uuid(2)), 'segredo')
   content.connections[0].host = 'outro.exemplo'
-  app.backup.restore(content, true)
-  assert.throws(() => app.connections.password(uuid(2)))
-  assert.throws(() => app.backup.restore({ projects: [] }, true), /danificado/)
+  await app.backup.restore(content, true)
+  await assert.rejects(app.connections.password(uuid(2)))
+  await assert.rejects(app.backup.restore({ projects: [] }, true), /danificado/)
 })
 
 test('Alterar uma linha manda os valores à parte do comando', () => {

@@ -142,7 +142,7 @@ export function createHandlers(services: Services): Handlers {
   /** null é a tela inicial, fora de qualquer projeto. */
   const scope = (id: unknown): string => (id === null ? HOME_SCOPE : project(id).id)
   const folder = (id: unknown): string | null => (id === null ? null : project(id).path)
-  const kafkaAccess = (input: unknown): kafka.KafkaAccess => {
+  const kafkaAccess = async (input: unknown): Promise<kafka.KafkaAccess> => {
     const source = schemas.kafkaSource.parse(input)
     if ('connectionId' in source) return connections.kafka(source.connectionId)
     return { ...PLAIN_KAFKA, brokers: source.brokers, password: '' }
@@ -154,8 +154,8 @@ export function createHandlers(services: Services): Handlers {
   }
   const connectionScope = (id: unknown): string =>
     `connection:${connections.get(schemas.uuid.parse(id)).id}`
-  const databaseOf = (id: unknown): Credentials => {
-    const { connection, password } = connections.database(schemas.uuid.parse(id))
+  const databaseOf = async (id: unknown): Promise<Credentials> => {
+    const { connection, password } = await connections.database(schemas.uuid.parse(id))
     return { ...connection, password }
   }
 
@@ -234,14 +234,16 @@ export function createHandlers(services: Services): Handlers {
           return null // compose com erro de sintaxe
         }
       },
-      schema: (id) => databases.schema(databaseOf(id)),
+      schema: async (id) => databases.schema(await databaseOf(id)),
       run: (...args) => {
         const [id, text, requestId] = schemas.queryRun.parse(args)
-        return requests.run(requestId, (signal) => databases.run(databaseOf(id), text, signal))
+        return requests.run(requestId, async (signal) =>
+          databases.run(await databaseOf(id), text, signal)
+        )
       },
       applyChanges: async (...args) => {
         const [id, table, changes] = schemas.rowChanges.parse(args)
-        await databases.applyChanges(databaseOf(id), table, changes)
+        await databases.applyChanges(await databaseOf(id), table, changes)
         return null
       },
       favorites: (id) => settings.get(connectionScope(id), 'favorites') ?? [],
@@ -250,7 +252,7 @@ export function createHandlers(services: Services): Handlers {
         return null
       },
       backup: async (id, requestId) => {
-        const credentials = databaseOf(id)
+        const credentials = await databaseOf(id)
         const extension = BACKUP_EXTENSION[credentials.kind]
         const day = new Date().toLocaleDateString('sv-SE')
         const file = await pickSaveFile({
@@ -267,7 +269,7 @@ export function createHandlers(services: Services): Handlers {
         return file
       },
       restore: async (id, requestId) => {
-        const credentials = databaseOf(id)
+        const credentials = await databaseOf(id)
         const file = await pickOpenFile({
           title: `Restaurar em ${credentials.name}`,
           filters: [{ name: 'Backup', extensions: [BACKUP_EXTENSION[credentials.kind]] }]
@@ -422,15 +424,15 @@ export function createHandlers(services: Services): Handlers {
       },
       overview: async (id) => {
         const { host, path } = await remoteOf(id)
-        return forges.open(host).overview(path)
+        return (await forges.open(host)).overview(path)
       },
       pull: async (id, number) => {
         const { host, path } = await remoteOf(id)
-        return forges.open(host).pull(path, schemas.forgeNumber.parse(number))
+        return (await forges.open(host)).pull(path, schemas.forgeNumber.parse(number))
       },
       create: async (id, input) => {
         const { host, path } = await remoteOf(id)
-        return forges.open(host).create(path, schemas.forgePull.parse(input))
+        return (await forges.open(host)).create(path, schemas.forgePull.parse(input))
       }
     },
     checklists: {
@@ -452,23 +454,23 @@ export function createHandlers(services: Services): Handlers {
         const brokers = settings.get<string>(projectId, 'kafka.brokers') // versões anteriores
         return { brokers: brokers ?? (await detectBroker(path)) ?? LOCAL_BROKER }
       },
-      connect: (source, id) => {
-        const access = kafkaAccess(source)
+      connect: async (source, id) => {
+        const access = await kafkaAccess(source)
         if (id !== null) {
           settings.set(project(id).id, 'kafka.source', schemas.kafkaSource.parse(source))
         }
         return kafka.readOverview(access)
       },
       createTopic: async (source, topic) => {
-        await kafka.createTopic(kafkaAccess(source), schemas.newTopic.parse(topic))
+        await kafka.createTopic(await kafkaAccess(source), schemas.newTopic.parse(topic))
         return null
       },
       produce: async (source, message) => {
-        await kafka.produce(kafkaAccess(source), schemas.newMessage.parse(message))
+        await kafka.produce(await kafkaAccess(source), schemas.newMessage.parse(message))
         return null
       },
-      messages: (source, topic) =>
-        kafka.lastMessages(kafkaAccess(source), schemas.topicName.parse(topic)),
+      messages: async (source, topic) =>
+        kafka.lastMessages(await kafkaAccess(source), schemas.topicName.parse(topic)),
       addToCompose: (id) => addKafkaToCompose(project(id).path)
     },
     aws: {
@@ -486,8 +488,8 @@ export function createHandlers(services: Services): Handlers {
     },
     http: {
       collection: (id) => httpStore.read(scope(id)),
-      save: (id, collection) => {
-        httpStore.save(scope(id), schemas.httpCollection.parse(collection))
+      save: async (id, collection) => {
+        await httpStore.save(scope(id), schemas.httpCollection.parse(collection))
         return null
       },
       send: (...args) => {
@@ -510,8 +512,10 @@ export function createHandlers(services: Services): Handlers {
             const prompt = chatPrompt(question, await buildOverview(found))
             return { text: await askAgent(await findAgent(), prompt, found.path, signal) }
           }
-          const { connection } = connections.database(schemas.uuid.parse(question.connectionId))
-          const tables = await databases.schema(databaseOf(connection.id))
+          const { connection } = await connections.database(
+            schemas.uuid.parse(question.connectionId)
+          )
+          const tables = await databases.schema(await databaseOf(connection.id))
           const prompt = queryPrompt(question.text, connection, tables)
           // Fora de um projeto o agente roda em uma pasta vazia: ele só precisa do pedido
           const cwd = folder(question.projectId) ?? (await emptyFolder())
@@ -530,9 +534,13 @@ export function createHandlers(services: Services): Handlers {
         if (!file) return null
         // Um backup pela metade não pode tomar o lugar de um bom
         const partial = `${file}.parcial`
-        await writeFile(partial, await writeBackup(backup.collect(password !== null), password), {
-          mode: 0o600
-        })
+        await writeFile(
+          partial,
+          await writeBackup(await backup.collect(password !== null), password),
+          {
+            mode: 0o600
+          }
+        )
         await rename(partial, file)
         return file
       },
@@ -558,9 +566,9 @@ export function createHandlers(services: Services): Handlers {
         current.content = content
         return summary
       },
-      restore: (replace) => {
+      restore: async (replace) => {
         if (!chosen?.content) throw new UserError('Escolha o arquivo do backup.')
-        backup.restore(chosen.content, schemas.flag.parse(replace))
+        await backup.restore(chosen.content, schemas.flag.parse(replace))
         chosen = null
         return null
       }

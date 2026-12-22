@@ -8,6 +8,7 @@ import {
   type ConnectionFields
 } from '../../../../shared/connections'
 import { UserError } from '../../../core/errors'
+import type { seal as Seal } from '../../../core/vault'
 import { backupContent } from '../../../ipc/schemas'
 import type { DiagramStore } from '../../architecture/application/diagram-store'
 import type { ConnectionStore } from '../../connections/infra/connection-store'
@@ -37,39 +38,46 @@ export class AppBackup {
     private readonly connections: ConnectionStore,
     private readonly settings: SettingsStore,
     private readonly diagrams: DiagramStore,
-    private readonly http: HttpStore
+    private readonly http: HttpStore,
+    /** Recebido de fora porque o cofre só existe dentro do Electron */
+    private readonly seal: typeof Seal
   ) {}
 
   /** `withSecrets` só vale para um arquivo protegido por senha. */
-  collect(withSecrets: boolean): Content {
+  async collect(withSecrets: boolean): Promise<Content> {
     const projects = this.projects.list()
     const connections = this.connections.list()
     return {
       projects,
-      connections: connections.map((connection) => ({
-        ...connection,
-        passwordSaved: undefined,
-        password: withSecrets && usesPassword(connection) ? this.passwordOf(connection) : undefined
-      })),
+      connections: await Promise.all(
+        connections.map(async (connection) => ({
+          ...connection,
+          passwordSaved: undefined,
+          password:
+            withSecrets && usesPassword(connection) ? await this.passwordOf(connection) : undefined
+        }))
+      ),
       favorites: connections.flatMap(({ id }) => {
         const items = this.favorites(id)
         return items.length > 0 ? [{ connectionId: id, items }] : []
       }),
-      scopes: [null, ...projects.map(byId)].map((projectId) => {
-        const scope = projectId ?? HOME_SCOPE
-        const http = withSecrets ? this.httpOf(scope) : null
-        const read = <T>(key: string): T | undefined =>
-          this.settings.get<T>(scope, key) ?? undefined
-        return {
-          projectId,
-          diagrams: this.diagrams.list(scope),
-          redis: read('redis.profiles') ?? [],
-          checklists: read('checklists') ?? [],
-          kafka: read('kafka.source'),
-          aws: read('aws'),
-          ...(http && { http })
-        }
-      })
+      scopes: await Promise.all(
+        [null, ...projects.map(byId)].map(async (projectId) => {
+          const scope = projectId ?? HOME_SCOPE
+          const http = withSecrets ? await this.httpOf(scope) : null
+          const read = <T>(key: string): T | undefined =>
+            this.settings.get<T>(scope, key) ?? undefined
+          return {
+            projectId,
+            diagrams: this.diagrams.list(scope),
+            redis: read('redis.profiles') ?? [],
+            checklists: read('checklists') ?? [],
+            kafka: read('kafka.source'),
+            aws: read('aws'),
+            ...(http && { http })
+          }
+        })
+      )
     }
   }
 
@@ -87,7 +95,7 @@ export class AppBackup {
       const id = target(scope.projectId)
       add(diagrams, countBy(this.diagrams.list(id), scope.diagrams, byId))
       if (scope.http) {
-        add(requests, countBy(this.httpOf(id)?.requests ?? [], scope.http.requests, byId))
+        add(requests, countBy((await this.httpOf(id))?.requests ?? [], scope.http.requests, byId))
       }
     }
     for (const { connectionId, items } of content.favorites) {
@@ -113,16 +121,23 @@ export class AppBackup {
   }
 
   /** Tudo ou nada. Nada do que existe aqui é apagado; `replace` troca o que está nos dois lados. */
-  restore(input: unknown, replace: boolean): void {
+  async restore(input: unknown, replace: boolean): Promise<void> {
     const content = this.parse(input)
+    const target = this.targets(content)
+    // O cofre responde aos poucos. Cifrar antes deixa a transação sem pausas, onde outra
+    // gravação do app poderia entrar e se perder junto.
+    const connections = await Promise.all(
+      content.connections.map((connection) => this.prepareConnection(connection, target, replace))
+    )
+    const collections = await Promise.all(
+      content.scopes.map((scope) => this.prepareHttp(target(scope.projectId), scope, replace))
+    )
     this.db.exec('BEGIN')
     try {
       for (const project of content.projects) {
         if (!this.existingProject(project)) this.projects.add(project)
       }
-      const target = this.targets(content)
-      for (const connection of content.connections)
-        this.restoreConnection(connection, target, replace)
+      for (const write of connections) write?.()
       const known = new Set(this.connections.list().map(byId))
       for (const { connectionId, items } of content.favorites) {
         if (!known.has(connectionId)) continue
@@ -133,6 +148,7 @@ export class AppBackup {
         )
       }
       for (const scope of content.scopes) this.restoreScope(target(scope.projectId), scope, replace)
+      for (const write of collections) write?.()
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -140,29 +156,41 @@ export class AppBackup {
     }
   }
 
-  private restoreConnection(
+  /** Devolve a gravação pronta, ou null quando a conexão daqui fica como está. */
+  private async prepareConnection(
     input: Content['connections'][number],
     target: (projectId: string | null) => string,
     replace: boolean
-  ): void {
+  ): Promise<(() => void) | null> {
     const { id, projectId, ...rest } = input
-    const password = 'password' in rest ? rest.password : undefined
+    const fromFile = 'password' in rest ? rest.password : undefined
     const fields = { ...rest } as ConnectionFields & { password?: string }
     delete fields.password
     const current = this.connections.find(id)
-    if (current && !replace) return
+    if (current && !replace) return null
     const keep =
-      password === undefined &&
-      current?.passwordSaved &&
-      addressOf(current) === addressOf(fields as ConnectionFields)
-        ? this.passwordOf(current)
+      fromFile === undefined && current && addressOf(current) === addressOf(fields)
+        ? await this.passwordOf(current)
         : undefined
-    this.connections.save(
-      id,
-      projectId === null ? null : target(projectId),
-      fields,
-      usesPassword(fields) ? (password ?? keep ?? null) : null
-    )
+    const password = usesPassword(fields) ? (fromFile ?? keep ?? null) : null
+    const sealed = password === null ? null : await this.seal(password)
+    const scope = projectId === null ? null : target(projectId)
+    return () => this.connections.write(id, scope, fields, password, sealed)
+  }
+
+  private async prepareHttp(
+    scope: string,
+    { http }: Scope,
+    replace: boolean
+  ): Promise<(() => void) | null> {
+    if (!http) return null
+    const current = await this.http.read(scope)
+    const collection = {
+      requests: mergeBy(current.requests, http.requests, byId, replace),
+      variables: mergeBy(current.variables, http.variables, byName, replace)
+    }
+    const sealed = await this.seal(JSON.stringify(collection))
+    return () => this.http.write(scope, collection, sealed)
   }
 
   private restoreScope(scope: string, incoming: Scope, replace: boolean): void {
@@ -187,13 +215,6 @@ export class AppBackup {
       ['aws', incoming.aws]
     ] as const) {
       if (value && (replace || !this.settings.get(scope, key))) this.settings.set(scope, key, value)
-    }
-    if (incoming.http) {
-      const current = this.http.read(scope)
-      this.http.save(scope, {
-        requests: mergeBy(current.requests, incoming.http.requests, byId, replace),
-        variables: mergeBy(current.variables, incoming.http.variables, byName, replace)
-      })
     }
   }
 
@@ -224,17 +245,17 @@ export class AppBackup {
   }
 
   /** Se o cofre do sistema mudou, a senha não pode mais ser lida e fica de fora. */
-  private passwordOf(connection: Connection): string | undefined {
+  private async passwordOf(connection: Connection): Promise<string | undefined> {
     try {
-      return this.connections.password(connection.id)
+      return await this.connections.password(connection.id)
     } catch {
       return undefined
     }
   }
 
-  private httpOf(scope: string): Scope['http'] | null {
+  private async httpOf(scope: string): Promise<Scope['http'] | null> {
     try {
-      const { requests, variables } = this.http.read(scope)
+      const { requests, variables } = await this.http.read(scope)
       return requests.length + variables.length > 0 ? { requests, variables } : null
     } catch {
       return null

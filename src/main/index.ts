@@ -4,6 +4,7 @@ import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { TERMINAL_CHANNELS } from '../shared/api'
 import { openAppDatabase } from './core/database'
+import { seal } from './core/vault'
 import { Requests } from './core/requests'
 import { registerIpc } from './ipc/register'
 import { AppBackup } from './modules/app-backup/application/app-backup'
@@ -90,7 +91,7 @@ if (!app.requestSingleInstanceLock()) {
       httpStore,
       databases,
       connections: new ConnectionService(connectionStore, databases),
-      backup: new AppBackup(db, repository, connectionStore, settings, diagrams, httpStore)
+      backup: new AppBackup(db, repository, connectionStore, settings, diagrams, httpStore, seal)
     })
     app.on('will-quit', () => {
       requests.cancelAll()

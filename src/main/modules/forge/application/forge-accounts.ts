@@ -1,6 +1,6 @@
-import { safeStorage } from 'electron'
 import type { ForgeAccount, ForgeProvider } from '../../../../shared/forge'
 import { UserError } from '../../../core/errors'
+import { seal, unseal } from '../../../core/vault'
 import { HOME_SCOPE, type SettingsStore } from '../../settings/infra/settings-store'
 import type { Forge } from '../domain/forge'
 import { createGithub } from '../infra/github'
@@ -43,13 +43,12 @@ export class ForgeAccounts {
   /** Só guarda depois de o servidor confirmar de quem é o token. */
   async add(host: string, provider: ForgeProvider, token: string): Promise<ForgeAccount> {
     const user = await connect(provider, host, token).user()
-    const canSeal = safeStorage.isEncryptionAvailable()
-    if (canSeal) this.session.delete(host)
+    const sealed = await seal(token)
+    if (sealed) this.session.delete(host)
     else this.session.set(host, token)
-    const sealed = canSeal ? safeStorage.encryptString(token).toString('base64') : null
     this.settings.set(HOME_SCOPE, KEY, {
       ...this.entries(),
-      [host]: { provider, user, sealed } satisfies Entry
+      [host]: { provider, user, sealed: sealed?.toString('base64') ?? null } satisfies Entry
     })
     return this.find(host)!
   }
@@ -61,16 +60,17 @@ export class ForgeAccounts {
     this.settings.set(HOME_SCOPE, KEY, rest)
   }
 
-  open(host: string): Forge {
+  async open(host: string): Promise<Forge> {
     const entry = this.entries()[host]
-    const token = this.session.get(host) ?? (entry?.sealed ? this.unseal(entry.sealed) : null)
+    const token =
+      this.session.get(host) ?? (entry?.sealed ? await this.tokenOf(entry.sealed) : null)
     if (!entry || !token) throw new UserError(`Conecte sua conta de ${host}.`)
     return connect(entry.provider, host, token)
   }
 
-  private unseal(sealed: string): string {
+  private async tokenOf(sealed: string): Promise<string> {
     try {
-      return safeStorage.decryptString(Buffer.from(sealed, 'base64'))
+      return await unseal(Buffer.from(sealed, 'base64'))
     } catch {
       throw new UserError('Não consegui ler o token salvo. Desconecte a conta e conecte de novo.')
     }

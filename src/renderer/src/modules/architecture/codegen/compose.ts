@@ -85,7 +85,7 @@ const READY = {
 
 /** Só para desenvolver: um broker, sem senha. O computador usa a porta 9092 e os containers, a 29092. */
 const kafka = (name: string, port: number): Ready => ({
-  image: 'apache/kafka:4.1.0',
+  image: 'apache/kafka:4.3.2',
   port: 9092,
   environment: {
     KAFKA_NODE_ID: '1',
