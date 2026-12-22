@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, dialog, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { TERMINAL_CHANNELS } from '../shared/api'
@@ -44,6 +44,19 @@ function createWindow(): void {
   })
   window.webContents.on('will-navigate', (event) => {
     if (event.url !== window.webContents.getURL()) event.preventDefault()
+  })
+
+  // Fechar com arquivos sem salvar no editor: a tela avisa, e a pergunta é feita aqui
+  window.webContents.on('will-prevent-unload', (event) => {
+    const answer = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: 'Há arquivos sem salvar no editor.',
+      detail: 'Se você fechar agora, essas alterações se perdem.',
+      buttons: ['Fechar sem salvar', 'Voltar'],
+      defaultId: 1,
+      cancelId: 1
+    })
+    if (answer === 0) event.preventDefault()
   })
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {

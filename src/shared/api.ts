@@ -13,7 +13,16 @@ import type {
 import type { Connection, ConnectionInput } from './connections'
 import type { Diagram } from './diagram'
 import type { EnvironmentFolder } from './environments'
-import type { TextFile } from './files'
+import type {
+  FileChange,
+  FileContent,
+  FileDraft,
+  FileEntry,
+  FileVersion,
+  SearchResult,
+  TextFile,
+  TextSearch
+} from './files'
 import type {
   ConnectionSuggestion,
   FavoriteQuery,
@@ -147,6 +156,24 @@ export interface Api {
     /** Pergunta a pasta e salva os arquivos; devolve a pasta, ou null se a pessoa cancelar */
     saveCode(files: TextFile[]): string | null
   }
+  files: {
+    /** Conteúdo de cada pasta pedida; '' é a raiz. As que não existem mais ficam de fora */
+    list(projectId: string, folders: string[]): Record<string, FileEntry[]>
+    /** O que mudou desde o último commit, por caminho */
+    changes(projectId: string): Record<string, FileChange>
+    read(projectId: string, path: string): FileContent
+    /** null quando o arquivo não existe mais */
+    versions(projectId: string, paths: string[]): Record<string, FileVersion | null>
+    /** Devolve a versão nova, ou null sem gravar se outro programa mudou o arquivo antes */
+    save(projectId: string, path: string, draft: FileDraft): FileVersion | null
+    create(projectId: string, path: string, folder: boolean): null
+    move(projectId: string, from: string, to: string): null
+    /** Manda para a lixeira do sistema */
+    remove(projectId: string, path: string): null
+    /** Todos os arquivos, sem os que o .gitignore esconde */
+    all(projectId: string): string[]
+    search(projectId: string, search: TextSearch, requestId: string): SearchResult
+  }
   environments: {
     /** Só os nomes das variáveis e se têm valor. Os valores nunca chegam à tela */
     read(projectId: string): EnvironmentFolder[]
@@ -266,6 +293,18 @@ export const METHODS = {
     'networks'
   ],
   architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram', 'saveCode'],
+  files: [
+    'list',
+    'changes',
+    'read',
+    'versions',
+    'save',
+    'create',
+    'move',
+    'remove',
+    'all',
+    'search'
+  ],
   environments: ['read', 'addMissing'],
   git: [
     'status',

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import type { RunCommand, TerminalTarget } from '@shared/types'
 import type { IconName } from '../components/Icon'
 import { HelpButton, ModuleHelp } from '../components/ModuleHelp'
@@ -21,8 +21,17 @@ import { TerminalPanel } from '../modules/TerminalPanel'
 
 const REFRESH_MS = 5000
 
+// O editor é a parte mais pesada do app, então só carrega quando alguém o abre. O idioma vem
+// antes, porque o Monaco lê os textos assim que é carregado.
+const EditorModule = lazy(async () => {
+  await import('virtual:monaco-pt-br')
+  const module = await import('../modules/editor/EditorModule')
+  return { default: module.EditorModule }
+})
+
 const MODULES = [
   { id: 'overview', label: 'Visão geral', icon: 'overview', group: 'Projeto' },
+  { id: 'editor', label: 'Código', icon: 'file', group: 'Projeto' },
   { id: 'terminal', label: 'Terminal', icon: 'terminal', group: 'Projeto' },
   { id: 'git', label: 'Git', icon: 'branch', group: 'Projeto' },
   { id: 'environments', label: 'Variáveis', icon: 'key', group: 'Projeto' },
@@ -123,6 +132,15 @@ export function ProjectScreen({ projectId, onBack }: ProjectScreenProps): React.
             )}
             {active !== 'overview' && active !== 'database' && active !== 'terminal' && (
               <div className="module">
+                {active === 'editor' && (
+                  <Suspense fallback={<p className="hint">Abrindo o editor…</p>}>
+                    <EditorModule
+                      key={overview.project.path}
+                      projectId={projectId}
+                      folder={overview.project.path}
+                    />
+                  </Suspense>
+                )}
                 {active === 'git' && <GitModule projectId={projectId} />}
                 {active === 'environments' && <EnvironmentsModule projectId={projectId} />}
                 {active === 'redis' && <RedisModule projectId={projectId} />}
