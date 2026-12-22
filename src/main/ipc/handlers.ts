@@ -234,6 +234,12 @@ export function createHandlers(services: Services): Handlers {
       ask: (input, requestId) => {
         const question = schemas.question.parse(input)
         return requests.run(schemas.uuid.parse(requestId), async (signal) => {
+          if (question.mode === 'architecture') {
+            const prompt =
+              'Projete uma arquitetura AWS. Não use ferramentas nem leia arquivos. Responda apenas em JSON.\n' +
+              question.text
+            return { text: await askAgent(await findAgent(), prompt, await emptyFolder(), signal) }
+          }
           if (question.mode === 'chat') {
             const found = project(question.projectId)
             const prompt = chatPrompt(question, await buildOverview(found))

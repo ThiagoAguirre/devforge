@@ -8,11 +8,13 @@ import { toFlow } from '../../lib/flow'
 import { Diagram } from './Diagram'
 import { Draft } from './Draft'
 
-type Tab = 'detected' | 'draft' | 'templates'
+import { Studio } from './Studio'
+
+type Tab = 'studio' | 'detected' | 'draft' | 'templates'
 
 /** Sem projeto, fica só com o rascunho e os modelos. */
 export function ArchitectureModule({ projectId }: { projectId: string | null }): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>(projectId === null ? 'templates' : 'detected')
+  const [tab, setTab] = useState<Tab>(projectId === null ? 'studio' : 'detected')
   const action = useAction()
 
   const useAsDraft = async (graph: ArchitectureGraph): Promise<void> => {
@@ -35,11 +37,13 @@ export function ArchitectureModule({ projectId }: { projectId: string | null }):
         active={tab}
         onSelect={setTab}
         tabs={[
+          { id: 'studio', label: 'Simulador AWS' },
           ...(projectId === null ? [] : [{ id: 'detected' as const, label: 'Como está' }]),
           { id: 'draft', label: 'Rascunho' },
           { id: 'templates', label: 'Modelos prontos' }
         ]}
       />
+      {tab === 'studio' && <Studio key={projectId} projectId={projectId} onUse={useAsDraft} />}
       <ErrorBox>{action.error}</ErrorBox>
       {tab === 'detected' && projectId !== null && (
         <Detected projectId={projectId} onUse={useAsDraft} />

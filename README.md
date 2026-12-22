@@ -81,3 +81,15 @@ Os dados do app ficam em `%APPDATA%\devforge\devforge.db` no Windows e em `~/.co
 - Kafka com senha e TLS
 - Assistente para criar índices a partir do EXPLAIN
 - Gerar o Docker Compose a partir do rascunho de arquitetura
+
+
+## Simulador AWS
+
+Em **Arquiteturas → Simulador AWS**, descreva o produto e seu uso. Escolha um modelo ou peça ao Claude Code ou Codex instalado para sugerir um desenho. Essa ação envia a descrição e as premissas de uso para o agente configurado em uma pasta sem o projeto. Revise o resultado antes de aplicá-lo. O editor e os cálculos funcionam sem IA e sem credenciais AWS.
+
+- **Desenho** permite arrastar serviços, ligar saídas a entradas, importar o rascunho e duplicar A em B. As alternativas e a descrição ficam no armazenamento local por projeto. Copiar para o rascunho leva somente a topologia.
+- **Premissas** compartilha a frequência e as horas de carga entre A e B. Cada ligação multiplica o fluxo de origem. Caminhos convergentes somam demanda. Para representar 80% de acertos de cache, use uma chamada ao cache e 0,2 ao banco por leitura. Ciclos ativos precisam ser desfeitos ou representados pela média de chamadas.
+- **Comparação** usa 10, 100, 1.000 e 10.000 usuários ativos. A demanda de entrada por segundo é usuários × requisições por minuto por usuário / 60. O limite efetivo de cada serviço é o menor entre op/s, vCPU × 1000 / ms de CPU e MiB livres × 1000 / (MiB por operação × duração em ms). CPU e RAM zeradas desativam as respectivas restrições.
+- O tempo aproximado soma, por operação, duração / (1 − utilização), ponderada por chamadas por requisição, inclusive filas e ramos paralelos tratados como trabalho serial. Ao saturar, deixa de haver estimativa estável. O custo soma valores fixos e demanda oferecida × segundos mensais × tarifa por milhão / 1.000.000.
+
+Todos os números iniciais são ilustrativos por categoria. Informe tarifas e medições próprias. O modelo não prevê rajadas, tempos de rede, latência p95, escalonamento automático, quotas ou fatura real. Não provisiona recursos nem gera tráfego de teste.

@@ -1,3 +1,4 @@
+import { ServiceIcon } from './ServiceIcon'
 import {
   Background,
   Controls,
@@ -15,7 +16,9 @@ function Box({ data, selected }: NodeProps<DiagramNode>): React.JSX.Element {
   return (
     <div className={`box kind-${data.kind} ${selected ? 'selected' : ''}`}>
       <Handle type="target" position={Position.Top} />
-      <small>{kindLabel(data.kind)}</small>
+      <small>
+        <ServiceIcon kind={data.kind} label={data.label} size={15} /> {kindLabel(data.kind)}
+      </small>
       <strong>{data.label}</strong>
       <Handle type="source" position={Position.Bottom} />
     </div>

@@ -111,7 +111,7 @@ export const awsTarget = z.object({
 
 export const question = z.object({
   projectId: projectId.nullable(),
-  mode: z.enum(['chat', 'sql']),
+  mode: z.enum(['chat', 'sql', 'architecture']),
   text: z.string().trim().min(1, 'Escreva sua pergunta.').max(10_000),
   connectionId: uuid.optional(),
   history: z.array(z.object({ question: z.string(), answer: z.string() })).max(20)
@@ -166,3 +166,4 @@ export const dockerOperation = z.union([
     })
     .refine((o) => !!o.host === !!o.port, 'Informe as duas portas ou deixe ambas vazias')
 ])
+

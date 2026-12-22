@@ -249,3 +249,53 @@ for (const legacy of [true, false]) {
     }
   })
 }
+
+import { evaluate, parseDesign } from '../src/renderer/src/modules/architecture/capacity'
+const apiModel = () => parseDesign('{"services":["AWS Lambda","Amazon RDS"],"links":[[0,1],[1,2]]}')
+test('AWS calcula a demanda oferecida e não produz tempo estável após saturação', () => {
+  const p = apiModel()
+  const r = evaluate(p, 12, 100)
+  assert.ok('scenarios' in r)
+  assert.deepEqual(
+    r.scenarios.map((x) => x.rate),
+    [2, 20, 200, 2000]
+  )
+  assert.equal(r.limit, 1000)
+  assert.equal(r.scenarios[2].latency, null)
+  assert.equal(r.scenarios[0].cost, 60)
+  assert.equal(r.scenarios[1].peak.i, 2)
+})
+test('AWS soma caminhos e aplica frequência de consultas e custos variáveis', () => {
+  const p = apiModel()
+  p.graph.edges.push({ from: '0', to: '2' })
+  p.calls = [1, 3, 0.5]
+  p.profiles[2].million = 10
+  const r = evaluate(p, 60, 10)
+  assert.ok('scenarios' in r)
+  assert.equal(r.scenarios[0].peak.demand, 35)
+  assert.equal(r.scenarios[0].cost, 72.6)
+})
+test('AWS distingue gargalos de CPU, RAM e caminhos desativados', () => {
+  const p = apiModel()
+  p.calls[1] = 0
+  p.profiles[1].cpuMs = 200
+  const a = evaluate(p, 60, 10)
+  assert.ok('scenarios' in a)
+  assert.equal(a.ignored.length, 1)
+  assert.equal(a.scenarios[0].peak.reason, 'CPU')
+  p.profiles[1].ram = 257
+  p.profiles[1].mb = 10
+  const b = evaluate(p, 60, 10)
+  assert.ok('scenarios' in b)
+  assert.equal(b.scenarios[0].peak.reason, 'RAM')
+  assert.equal(b.limit, 5)
+})
+test('AWS bloqueia ciclos e respostas de IA inválidas', () => {
+  const p = apiModel()
+  p.graph.edges.push({ from: '2', to: '1' })
+  p.calls.push(1)
+  assert.match(evaluate(p, 60, 10).error ?? '', /ciclo/)
+  assert.throws(() => parseDesign('{"services":["desconhecido"],"links":[[0,1]]}'))
+  assert.throws(() => parseDesign('{"services":["AWS Lambda"],"links":[[0,3]]}'))
+  assert.throws(() => parseDesign('{"services":["AWS Lambda"],"links":[]}'))
+})
