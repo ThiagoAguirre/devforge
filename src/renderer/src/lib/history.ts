@@ -40,7 +40,7 @@ export function redo<T>(history: History<T>, current: T): { history: History<T>;
   return { history: { past: [...past, current], future: future.slice(1) }, value: future[0] }
 }
 
-const isTyping = (target: EventTarget | null): boolean =>
+export const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.closest('input, textarea, [contenteditable]') !== null
 
 /** Desfazer e refazer, com Ctrl+Z, Ctrl+Y e Ctrl+Shift+Z. `restore` coloca o valor de volta na tela. */

@@ -1,71 +1,181 @@
 import { useCallback, useMemo, useState } from 'react'
 import '@xyflow/react/dist/style.css'
 import type { ArchitectureGraph } from '@shared/architecture'
+import type { Diagram, DiagramType } from '@shared/diagram'
+import type { Result } from '@shared/types'
 import { Empty, ErrorBox, Tabs } from '../../components/ui'
 import { TEMPLATES, type ArchitectureTemplate } from '../../content/templates'
 import { useAction, useRemote } from '../../lib/remote'
-import { toFlow } from '../../lib/flow'
-import { Diagram } from './Diagram'
-import { Draft } from './Draft'
+import { DiagramList } from './DiagramList'
+import { Editor } from './Editor'
+import { fromGraph } from './model/arrange'
+import { newId } from './model/edit'
+import { NewDiagram } from './NewDiagram'
+import { Simulator } from './Simulator'
+import { migrateSimulator } from './storage'
+import { Viewer } from './Viewer'
+import './studio.css'
 
-import { Studio } from './Studio'
+type Tab = 'diagrams' | 'simulator' | 'detected' | 'templates'
+type View =
+  | { tab: Tab; simulate?: string }
+  | { tab: 'new'; type: DiagramType; template?: string }
+  | { tab: 'edit'; diagram: Diagram }
 
-type Tab = 'studio' | 'detected' | 'draft' | 'templates'
-
-/** Sem projeto, fica só com o rascunho e os modelos. */
+/** Diagramas de um projeto ou, sem projeto, os da tela inicial. */
 export function ArchitectureModule({ projectId }: { projectId: string | null }): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>(projectId === null ? 'studio' : 'detected')
+  const api = window.devforge.architecture
+  const [view, setView] = useState<View>({ tab: 'diagrams' })
   const action = useAction()
+  const { data, error, reload } = useRemote(
+    useCallback(async () => {
+      await migrateSimulator(projectId)
+      return api.diagrams(projectId)
+    }, [api, projectId])
+  )
+  const detected = useRemote(
+    useCallback(
+      async (): Promise<Result<ArchitectureGraph | null>> =>
+        projectId === null ? { ok: true, value: null } : api.detected(projectId),
+      [api, projectId]
+    )
+  )
 
-  const useAsDraft = async (graph: ArchitectureGraph): Promise<void> => {
-    const api = window.devforge.architecture
-    const current = await action.run(api.draft(projectId))
-    if (!current) return
-    if (
-      current.value.nodes.length > 0 &&
-      !window.confirm('Isso substitui o rascunho atual. Continuar?')
-    ) {
-      return
+  const save = async (diagrams: Diagram[]): Promise<boolean> => {
+    // O último salvo aparece primeiro na lista
+    for (const diagram of [...diagrams].reverse()) {
+      if (!(await action.run(api.saveDiagram(projectId, diagram)))) return false
     }
-    if (await action.run(api.saveDraft(projectId, graph))) setTab('draft')
+    await reload()
+    return true
+  }
+  const create = async (diagram: Diagram): Promise<void> => {
+    if (await save([diagram])) setView({ tab: 'edit', diagram })
+  }
+  const createDetected = (): void => {
+    if (!detected.data) return
+    void create({
+      id: newId(),
+      name: 'Projeto atual',
+      type: 'software',
+      updatedAt: new Date().toISOString(),
+      ...fromGraph(detected.data)
+    })
   }
 
+  if (view.tab === 'edit') {
+    const { diagram } = view
+    return (
+      <Editor
+        key={diagram.id}
+        projectId={projectId}
+        initial={diagram}
+        others={(data ?? []).filter((item) => item.id !== diagram.id)}
+        onClose={() => {
+          void reload()
+          setView({ tab: 'diagrams' })
+        }}
+        onSimulate={
+          diagram.type === 'usecase'
+            ? undefined
+            : () => {
+                void reload()
+                setView({ tab: 'simulator', simulate: diagram.id })
+              }
+        }
+      />
+    )
+  }
+  if (view.tab === 'new') {
+    return (
+      <>
+        <ErrorBox>{action.error}</ErrorBox>
+        <NewDiagram
+          initialType={view.type}
+          initialTemplate={view.template}
+          detected={detected.data?.nodes.length ? detected.data : null}
+          onCreate={(diagram) => void create(diagram)}
+          onCancel={() => setView({ tab: 'diagrams' })}
+        />
+      </>
+    )
+  }
   return (
     <>
       <Tabs<Tab>
         label="Arquitetura"
-        active={tab}
-        onSelect={setTab}
+        active={view.tab}
+        onSelect={(tab) => setView({ tab })}
         tabs={[
-          { id: 'studio', label: 'Simulador AWS' },
+          { id: 'diagrams', label: 'Diagramas' },
+          { id: 'simulator', label: 'Simulador de carga' },
           ...(projectId === null ? [] : [{ id: 'detected' as const, label: 'Como está' }]),
-          { id: 'draft', label: 'Rascunho' },
           { id: 'templates', label: 'Modelos prontos' }
         ]}
       />
-      {tab === 'studio' && <Studio key={projectId} projectId={projectId} onUse={useAsDraft} />}
-      <ErrorBox>{action.error}</ErrorBox>
-      {tab === 'detected' && projectId !== null && (
-        <Detected projectId={projectId} onUse={useAsDraft} />
+      <ErrorBox>{action.error ?? error}</ErrorBox>
+      {!data && !error && view.tab !== 'templates' && <p className="hint">Carregando…</p>}
+      {data && view.tab === 'diagrams' && (
+        <DiagramList
+          diagrams={data}
+          onNew={(type = 'aws') => setView({ tab: 'new', type })}
+          onOpen={(diagram) => setView({ tab: 'edit', diagram })}
+          onDuplicate={(diagram) =>
+            void save([
+              {
+                ...diagram,
+                id: newId(),
+                name: `${diagram.name.slice(0, 72)} (cópia)`,
+                updatedAt: new Date().toISOString()
+              }
+            ])
+          }
+          onRemove={async (diagram) => {
+            if (!window.confirm(`Excluir o diagrama "${diagram.name}"? Não dá para desfazer.`)) {
+              return
+            }
+            if (await action.run(api.removeDiagram(projectId, diagram.id))) await reload()
+          }}
+        />
       )}
-      {tab === 'draft' && <DraftLoader projectId={projectId} />}
-      {tab === 'templates' && <Templates onUse={useAsDraft} />}
+      {data && view.tab === 'simulator' && (
+        <Simulator
+          projectId={projectId}
+          diagrams={data}
+          chosen={view.simulate}
+          onOpen={(diagram) => setView({ tab: 'edit', diagram })}
+          onCreate={async (diagrams) => {
+            await save(diagrams)
+          }}
+        />
+      )}
+      {view.tab === 'detected' && <Detected {...detected} onCreate={createDetected} />}
+      {view.tab === 'templates' && (
+        <Templates
+          onUse={({ id }) =>
+            setView({
+              tab: 'new',
+              type: id.startsWith('aws-') || id === 'serverless' ? 'aws' : 'software',
+              template: id
+            })
+          }
+        />
+      )}
     </>
   )
 }
 
-interface UseGraph {
-  onUse: (graph: ArchitectureGraph) => void
+interface DetectedProps {
+  data: ArchitectureGraph | null
+  error: string | null
+  onCreate: () => void
 }
 
-function Detected({ projectId, onUse }: UseGraph & { projectId: string }): React.JSX.Element {
-  const { data, error } = useRemote(
-    useCallback(() => window.devforge.architecture.detected(projectId), [projectId])
-  )
-  const flow = useMemo(() => data && toFlow(data), [data])
+function Detected({ data, error, onCreate }: DetectedProps): React.JSX.Element {
+  const drawing = useMemo(() => data && fromGraph(data), [data])
   if (error) return <ErrorBox>{error}</ErrorBox>
-  if (!data || !flow) return <p className="hint">Lendo o projeto…</p>
-  if (data.nodes.length === 0) {
+  if (!drawing) return <p className="hint">Lendo o projeto…</p>
+  if (drawing.nodes.length === 0) {
     return (
       <Empty title="Ainda não há o que desenhar">
         O desenho usa os serviços do Docker Compose e as pastas de módulos, como src/modules.
@@ -74,36 +184,27 @@ function Detected({ projectId, onUse }: UseGraph & { projectId: string }): React
   }
   return (
     <>
-      <Diagram
-        defaultNodes={flow.nodes}
-        defaultEdges={flow.edges}
-        nodesConnectable={false}
-        deleteKeyCode={null}
-      />
+      <Viewer drawing={drawing} />
       <div className="toolbar">
         <p className="hint grow">
           Serviços vêm do Docker Compose. As setas entre módulos vêm dos imports do código e são uma
           aproximação.
         </p>
-        <button className="button small" onClick={() => onUse(data)}>
-          Copiar para o rascunho
+        <button className="button small" onClick={onCreate}>
+          Criar diagrama editável
         </button>
       </div>
     </>
   )
 }
 
-function DraftLoader({ projectId }: { projectId: string | null }): React.JSX.Element {
-  const { data, error } = useRemote(
-    useCallback(() => window.devforge.architecture.draft(projectId), [projectId])
-  )
-  if (error) return <ErrorBox>{error}</ErrorBox>
-  return data ? <Draft projectId={projectId} initial={data} /> : <p className="hint">Carregando…</p>
-}
-
-function Templates({ onUse }: UseGraph): React.JSX.Element {
+function Templates({
+  onUse
+}: {
+  onUse: (template: ArchitectureTemplate) => void
+}): React.JSX.Element {
   const [chosen, setChosen] = useState<ArchitectureTemplate>(TEMPLATES[0])
-  const flow = useMemo(() => toFlow(chosen.graph), [chosen])
+  const drawing = useMemo(() => fromGraph(chosen.graph), [chosen])
   return (
     <div className="split">
       <ul className="menu" aria-label="Modelos">
@@ -118,19 +219,13 @@ function Templates({ onUse }: UseGraph): React.JSX.Element {
       <article className="reading">
         <h2>{chosen.name}</h2>
         <p>{chosen.summary}</p>
-        <Diagram
-          key={chosen.id}
-          defaultNodes={flow.nodes}
-          defaultEdges={flow.edges}
-          nodesConnectable={false}
-          deleteKeyCode={null}
-        />
+        <Viewer key={chosen.id} drawing={drawing} />
         <h3>Quando usar</h3>
         <p>{chosen.useWhen}</p>
         <h3>Quando evitar</h3>
         <p>{chosen.avoidWhen}</p>
-        <button className="button small accent" onClick={() => onUse(chosen.graph)}>
-          Usar no rascunho
+        <button className="button small accent" onClick={() => onUse(chosen)}>
+          Usar este modelo
         </button>
       </article>
     </div>

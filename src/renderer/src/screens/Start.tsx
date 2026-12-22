@@ -7,7 +7,7 @@ import { ErrorBox } from '../components/ui'
 import { describe, iconOf, kindLabelOf } from '../lib/connections'
 import { useAction, useRemote } from '../lib/remote'
 import { matches } from '../lib/search'
-import { forgetStudio } from '../modules/architecture/storage'
+import { forgetSimulator } from '../modules/architecture/storage'
 import type { HomeSection } from './HomeScreen'
 
 interface StartProps {
@@ -68,17 +68,23 @@ export function Start({ onConnection, onProject, onTool }: StartProps): React.JS
 
   const forget = async (project: Project): Promise<void> => {
     const own = connections.data?.filter((item) => item.projectId === project.id).length ?? 0
+    const diagrams = await action.run(window.devforge.architecture.diagrams(project.id))
+    if (!diagrams) return
+    const lost = [
+      own > 0 && `as conexões salvas nele (${own})`,
+      diagrams.value.length > 0 && `os diagramas dele (${diagrams.value.length})`
+    ].filter(Boolean)
     // Só pergunta quando há algo a perder: os arquivos do projeto nunca são apagados
     if (
-      own > 0 &&
+      lost.length > 0 &&
       !window.confirm(
-        `Tirar "${project.name}" da lista também apaga as conexões salvas nele (${own}). Os arquivos da pasta ficam. Continuar?`
+        `Tirar "${project.name}" da lista também apaga ${lost.join(' e ')}. Os arquivos da pasta ficam. Continuar?`
       )
     ) {
       return
     }
     if (await action.run(window.devforge.projects.forget(project.id))) {
-      forgetStudio(project.id)
+      forgetSimulator(project.id)
     }
     await Promise.all([projects.reload(), connections.reload()])
   }

@@ -5,7 +5,7 @@
   "main": "./out/main/index.js",
   "author": "Thiago",
   "scripts": {
-    "test": "tsc --skipLibCheck --strict --target ES2022 --module node16 --outDir out/check tests/workspace.test.ts tests/rules.test.ts && node --test out/check/tests/workspace.test.js out/check/tests/rules.test.js",
+    "test": "tsc --skipLibCheck --strict --target ES2022 --module node20 --outDir out/check tests/workspace.test.ts tests/rules.test.ts tests/diagram.test.ts && node --test out/check/tests/workspace.test.js out/check/tests/rules.test.js out/check/tests/diagram.test.js",
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",

@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { NODE_KINDS } from '../../shared/architecture'
+import { GROUP_KINDS } from '../../shared/diagram'
 
 export const redisEndpoint = z.object({
   host: z
@@ -54,24 +56,55 @@ export const containerId = z.string().regex(/^[a-zA-Z0-9][\w.-]*$/)
 
 export const containerAction = z.enum(['start', 'stop', 'restart', 'pause', 'unpause', 'rm'])
 
-export const graph = z.object({
+const elementId = z.string().min(1).max(200)
+const side = z.enum(['top', 'right', 'bottom', 'left']).optional()
+const longText = z.string().max(5000).optional()
+
+export const diagram = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1, 'Dê um nome ao diagrama.').max(80),
+  type: z.enum(['aws', 'software', 'usecase']),
+  updatedAt: z.iso.datetime(),
   nodes: z
     .array(
       z.object({
-        id: z.string().max(200),
+        id: elementId,
         label: z.string().max(120),
-        kind: z.enum(['client', 'service', 'module', 'database', 'queue', 'cache', 'external']),
+        kind: z.enum([...NODE_KINDS.map((kind) => kind.id), 'actor', 'usecase', 'group']),
         service: z.string().max(40).optional(),
-        position: z.object({ x: z.number(), y: z.number() }).optional()
+        group: z.enum(GROUP_KINDS).optional(),
+        parent: elementId.optional(),
+        x: z.number(),
+        y: z.number(),
+        width: z.number().positive().optional(),
+        height: z.number().positive().optional(),
+        details: z
+          .object({
+            goal: longText,
+            before: longText,
+            main: longText,
+            alternatives: longText,
+            rules: longText
+          })
+          .optional(),
+        servedBy: z
+          .array(z.object({ diagram: z.uuid(), node: elementId }))
+          .max(50)
+          .optional()
       })
     )
     .max(500),
   edges: z
     .array(
       z.object({
-        from: z.string().max(200),
-        to: z.string().max(200),
-        label: z.string().max(120).optional()
+        id: elementId,
+        from: elementId,
+        to: elementId,
+        label: z.string().max(120).optional(),
+        dashed: z.boolean().optional(),
+        relation: z.enum(['association', 'include', 'extend', 'generalization']).optional(),
+        fromSide: side,
+        toSide: side
       })
     )
     .max(2000)

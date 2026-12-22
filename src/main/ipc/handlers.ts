@@ -2,13 +2,13 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, shell, type OpenDialogOptions } from 'electron'
 import type { Handlers } from '../../shared/api'
-import type { ArchitectureGraph } from '../../shared/architecture'
 import type { AwsSettings } from '../../shared/aws'
 import { UserError } from '../core/errors'
 import type { Requests } from '../core/requests'
 import { findAgent } from '../modules/ai/infra/agent-detector'
 import { askAgent } from '../modules/ai/infra/agent-runner'
 import { chatPrompt, onlyCode, queryPrompt } from '../modules/ai/domain/prompt'
+import { DiagramStore } from '../modules/architecture/application/diagram-store'
 import { detectGraph } from '../modules/architecture/infra/graph-builder'
 import * as redis from '../modules/redis/client'
 import * as aws from '../modules/aws/infra/aws-client'
@@ -66,6 +66,7 @@ async function commandFor(path: string, target: string): Promise<string | null> 
 /** Valida cada pedido da tela e entrega ao módulo certo. */
 export function createHandlers(services: Services): Handlers {
   const { projects, terminals, requests, settings, databases, connections } = services
+  const diagrams = new DiagramStore(settings)
   const project = (id: unknown): ReturnType<ProjectService['get']> =>
     projects.get(schemas.projectId.parse(id))
 
@@ -181,10 +182,13 @@ export function createHandlers(services: Services): Handlers {
     },
     architecture: {
       detected: (id) => detectGraph(project(id).path),
-      draft: (id) =>
-        settings.get<ArchitectureGraph>(scope(id), 'draft') ?? { nodes: [], edges: [] },
-      saveDraft: (id, graph) => {
-        settings.set(scope(id), 'draft', schemas.graph.parse(graph))
+      diagrams: (id) => diagrams.list(scope(id)),
+      saveDiagram: (id, diagram) => {
+        diagrams.save(scope(id), schemas.diagram.parse(diagram))
+        return null
+      },
+      removeDiagram: (id, diagramId) => {
+        diagrams.remove(scope(id), schemas.uuid.parse(diagramId))
         return null
       }
     },
@@ -236,7 +240,7 @@ export function createHandlers(services: Services): Handlers {
         return requests.run(schemas.uuid.parse(requestId), async (signal) => {
           if (question.mode === 'architecture') {
             const prompt =
-              'Projete uma arquitetura AWS. Não use ferramentas nem leia arquivos. Responda apenas em JSON.\n' +
+              'Projete o diagrama pedido abaixo. Não use ferramentas nem leia arquivos. Responda apenas em JSON.\n' +
               question.text
             return { text: await askAgent(await findAgent(), prompt, await emptyFolder(), signal) }
           }

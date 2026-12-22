@@ -13,12 +13,18 @@
   gap: var(--space-2);
 }
 
-.lab-bar .lab-name {
-  flex: 1 1 110px;
-  font-weight: 600;
+.lab-bar .lab-slot {
+  flex: 1 1 200px;
+  flex-direction: row;
+  align-items: center;
+  font-weight: 700;
 }
 
-.aws-lab :is(article, details, .lab-intro > div) {
+.lab-entry {
+  max-width: 340px;
+}
+
+.aws-lab :is(article, details) {
   min-width: 0;
   padding: 18px;
   border: 1px solid var(--line);
@@ -26,7 +32,7 @@
   background: var(--panel);
 }
 
-.aws-lab :is(article, .lab-intro > div) {
+.aws-lab article {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -59,7 +65,7 @@
   overflow-wrap: anywhere;
 }
 
-.aws-lab :is(input, textarea, select) {
+.aws-lab :is(input, select) {
   height: var(--control);
   min-width: 0;
   padding: 0 11px;
@@ -70,19 +76,11 @@
   font-size: 14px;
 }
 
-.aws-lab :is(label, .aws-board aside) > :is(input, textarea, select) {
+.aws-lab label > :is(input, select) {
   width: 100%;
 }
 
-.aws-lab textarea {
-  height: auto;
-  min-height: 80px;
-  padding-block: 9px;
-  resize: vertical;
-}
-
 .lab-results,
-.lab-intro,
 .lab-links,
 .lab-inputs {
   display: grid;
@@ -104,98 +102,9 @@
   flex: 1;
 }
 
-.lab-model {
-  display: grid;
-  gap: 4px;
-  padding: var(--space-3) 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  text-align: left;
-}
-
-.lab-model:hover {
-  border-color: var(--red);
-}
-
 .aws-lab small {
   font-size: 13px;
   color: var(--muted);
-}
-
-/* Paleta de serviços e desenho */
-.aws-board {
-  flex: 1;
-  display: grid;
-  grid-template-columns: 216px minmax(0, 1fr);
-  gap: var(--space-3);
-  min-height: 440px;
-}
-
-.aws-board aside {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  /* A paleta rola por dentro e nunca aumenta a altura do desenho */
-  height: 0;
-  min-height: 100%;
-  padding: 10px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--panel);
-}
-
-.aws-board aside input {
-  flex: none;
-  margin-bottom: 6px;
-}
-
-.aws-board aside h3 {
-  flex: none;
-  padding: 10px 8px 2px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.aws-board aside button {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 5px 8px;
-  border-radius: var(--radius-s);
-  font-size: 13px;
-  text-align: left;
-  cursor: grab;
-}
-
-.aws-board aside button:hover {
-  background: var(--raised);
-}
-
-.aws-board aside svg {
-  color: var(--red-text);
-}
-
-.aws-map {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.diagram-drop {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-}
-
-.diagram-drop .diagram {
-  min-height: 0;
-}
-
-.aws-map .toolbar input {
-  flex: 0 1 200px;
 }
 
 /* Comparação */
@@ -253,12 +162,376 @@
 }
 
 @media (max-width: 1100px) {
-  .lab-results,
-  .lab-intro {
+  .lab-results {
     grid-template-columns: minmax(0, 1fr);
   }
 
   .lab-inputs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Lista de diagramas */
+.type-cards,
+.diagram-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--space-4);
+}
+
+.type-cards .card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+}
+
+.type-cards .card:hover,
+.diagram-cards .card:hover {
+  border-color: var(--red);
+}
+
+.type-cards svg {
+  color: var(--red-text);
+}
+
+.type-cards span {
+  color: var(--muted);
+}
+
+.diagram-cards .card {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.diagram-open {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0 0 var(--space-3);
+  text-align: left;
+}
+
+.diagram-open > :is(strong, span) {
+  padding: 0 14px;
+}
+
+.diagram-open strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  border-radius: var(--radius);
+  background: var(--panel);
+  opacity: 0;
+}
+
+.card:is(:hover, :focus-within) .card-actions {
+  opacity: 1;
+}
+
+.thumb {
+  display: block;
+  width: 100%;
+  height: 150px;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.empty-thumb {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.thumb :is(rect, ellipse) {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+  stroke-width: 3;
+}
+
+.thumb ellipse {
+  stroke: var(--red-text);
+}
+
+.thumb .group {
+  fill: none;
+  stroke: var(--edge);
+}
+
+.thumb line {
+  stroke: var(--edge);
+  stroke-width: 3;
+}
+
+.thumb path {
+  fill: none;
+  stroke: var(--red-text);
+  stroke-width: 2;
+}
+
+/* Criar diagrama: escolhas à esquerda, prévia à direita */
+.new-diagram {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(280px, 340px) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.new-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.new-form .menu {
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.new-form .menu strong {
+  font-weight: 600;
+}
+
+.source-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.source-buttons button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.source-buttons button:hover {
+  background: var(--raised);
+}
+
+.source-buttons [aria-pressed='true'] {
+  color: var(--red-text);
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+.new-form .code {
+  font: 12px/1.5 var(--mono);
+}
+
+.blank-preview {
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  border-style: dashed;
+  text-align: center;
+}
+
+/* Editor: paleta, desenho e propriedades */
+.editor {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toolbar .diagram-name {
+  flex: 0 1 240px;
+  font-weight: 600;
+}
+
+.editor > .toolbar select {
+  width: 118px;
+}
+
+.aws-lab > .button {
+  align-self: flex-start;
+}
+
+.editor-area {
+  flex: 1;
+  position: relative;
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr) 252px;
+  gap: var(--space-3);
+  min-height: 460px;
+}
+
+/* As colunas rolam por dentro e nunca aumentam a altura do desenho */
+.palette,
+.properties {
+  height: 0;
+  min-height: 100%;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+.palette {
+  padding: 10px;
+}
+
+.palette > input {
+  width: 100%;
+  height: var(--control);
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--field);
+}
+
+.palette summary {
+  padding: 10px 6px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.palette button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: var(--radius-s);
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: grab;
+}
+
+.palette button:hover {
+  background: var(--raised);
+}
+
+.palette .hint {
+  padding: var(--space-3) 6px;
+}
+
+.item-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--red-text);
+}
+
+.diagram-drop {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+
+.board-tip {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  color: var(--muted);
+  text-align: center;
+  pointer-events: none;
+}
+
+.properties {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 14px;
+}
+
+.properties > * {
+  flex: none;
+}
+
+.properties h3 {
+  overflow-wrap: anywhere;
+}
+
+.properties .button {
+  align-self: flex-start;
+}
+
+.issues {
+  display: grid;
+  gap: 6px;
+}
+
+.issues button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--red-line);
+  border-radius: var(--radius);
+  background: var(--red-soft);
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.served {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.served .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.align-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, var(--control));
+  gap: 4px;
+}
+
+@media (max-width: 1100px) {
+  .editor-area {
+    grid-template-columns: 180px minmax(0, 1fr);
+  }
+
+  /* Em janela estreita, aparecem sobre o desenho só quando há algo escolhido */
+  .properties {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 230px;
+    height: auto;
+    min-height: 0;
+    max-height: calc(100% - 16px);
+    box-shadow: var(--shadow);
+  }
+
+  .properties.idle:not(:has(.issues li)) {
+    display: none;
+  }
+
+  .new-diagram {
+    grid-template-columns: 270px minmax(0, 1fr);
   }
 }

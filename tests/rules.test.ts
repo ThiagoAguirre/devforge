@@ -6,7 +6,7 @@ import { knownValue, applyDefaults } from '../src/main/modules/docker/domain/com
 import { suggestConnection } from '../src/main/modules/database/domain/suggest-connection'
 import { record, redo, undo, type History } from '../src/renderer/src/lib/history'
 import { isDangerous } from '../src/renderer/src/lib/sql'
-import { matches, serviceOf, SERVICES } from '../src/renderer/src/modules/architecture/services'
+import { serviceOf, SERVICES } from '../src/renderer/src/modules/architecture/services'
 
 test('Avisa antes de comandos que alcançam a tabela inteira', () => {
   for (const sql of [
@@ -122,10 +122,6 @@ test('O catálogo da AWS não repete serviço e reconhece cada nome', () => {
   for (const { id, label, names } of SERVICES) {
     for (const name of [label, ...names]) assert.equal(serviceOf({ label: name })?.id, id, name)
   }
-  const search = (text: string): string[] =>
-    SERVICES.filter((item) => matches(item, text)).map((item) => item.id)
-  assert.deepEqual(search(' Balancer '), ['alb', 'nlb'])
-  assert.deepEqual(search('route53'), ['route53'])
 })
 
 test('Todo serviço do catálogo tem o ícone oficial', () => {

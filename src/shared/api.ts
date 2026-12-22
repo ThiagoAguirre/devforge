@@ -3,6 +3,7 @@ import type { AiAnswer, AiQuestion } from './ai'
 import type { ArchitectureGraph } from './architecture'
 import type { AwsMetric, AwsMetricTarget, AwsOverview, AwsSettings, CostReport } from './aws'
 import type { Connection, ConnectionInput } from './connections'
+import type { Diagram } from './diagram'
 import type { ConnectionSuggestion, QueryResult, SchemaTable } from './database'
 import type {
   Report,
@@ -75,8 +76,11 @@ export interface Api {
   }
   architecture: {
     detected(projectId: string): ArchitectureGraph
-    draft(projectId: string | null): ArchitectureGraph
-    saveDraft(projectId: string | null, graph: ArchitectureGraph): null
+    /** Do último alterado para o mais antigo. null são os da tela inicial */
+    diagrams(projectId: string | null): Diagram[]
+    /** Cria ou substitui */
+    saveDiagram(projectId: string | null, diagram: Diagram): null
+    removeDiagram(projectId: string | null, diagramId: string): null
   }
   checklists: {
     done(projectId: string | null): string[]
@@ -120,7 +124,7 @@ export const METHODS = {
   database: ['suggest', 'schema', 'run'],
   redis: ['profiles', 'saveProfiles', 'scan', 'inspect'],
   docker: ['usage', 'report', 'execute', 'containers', 'logs', 'act', 'inventory', 'networks'],
-  architecture: ['detected', 'draft', 'saveDraft'],
+  architecture: ['detected', 'diagrams', 'saveDiagram', 'removeDiagram'],
   checklists: ['done', 'save'],
   kafka: ['brokers', 'connect', 'createTopic', 'produce', 'messages', 'addToCompose'],
   aws: ['profiles', 'settings', 'overview', 'metric', 'costs'],

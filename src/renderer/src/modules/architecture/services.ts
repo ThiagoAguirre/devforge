@@ -163,8 +163,3 @@ export function serviceOf(node: Pick<GraphNode, 'label' | 'service'>): AwsServic
     item.names.some((name) => label === name || new RegExp(`^${name}(?![\\w-])`).test(label))
   )
 }
-
-export function matches(service: AwsService, search: string): boolean {
-  const text = search.trim().toLowerCase()
-  return [service.label.toLowerCase(), ...service.names].some((name) => name.includes(text))
-}

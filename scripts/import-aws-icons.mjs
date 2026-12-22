@@ -57,6 +57,18 @@ const NAMES = {
   cloudformation: 'AWS-CloudFormation'
 }
 
+// Molduras de nuvem, região e rede, do grupo "Architecture-Group-Icons"
+const GROUPS = {
+  cloud: 'AWS-Cloud-logo',
+  account: 'AWS-Account',
+  region: 'Region',
+  vpc: 'Virtual-private-cloud-VPC',
+  'public-subnet': 'Public-subnet',
+  'private-subnet': 'Private-subnet',
+  'auto-scaling': 'Auto-Scaling-group',
+  'data-center': 'Corporate-data-center'
+}
+
 const source = process.argv[2]
 if (!source) {
   console.error('Uso: node scripts/import-aws-icons.mjs <pasta extraída>')
@@ -65,21 +77,31 @@ if (!source) {
 
 // "Arch_AWS-Lambda_64.svg" vira "awslambda". Serviços vêm em 64 px e recursos em 48 px.
 const plain = (name) => name.replace(/[^a-z0-9]/gi, '').toLowerCase()
-const found = new Map()
+const [services, groups] = [new Map(), new Map()]
 for (const path of readdirSync(source, { recursive: true })) {
-  const name = /^(?:Arch_(.+)_64|Res_(.+)_48)\.svg$/.exec(basename(path))
-  if (name && !path.includes('__MACOSX')) found.set(plain(name[1] ?? name[2]), join(source, path))
+  if (path.includes('__MACOSX')) continue
+  const file = join(source, path)
+  const service = /^(?:Arch_(.+)_64|Res_(.+)_48)\.svg$/.exec(basename(path))
+  if (service) services.set(plain(service[1] ?? service[2]), file)
+  const group = path.includes('Group-Icons') && /^(.+)_32\.svg$/.exec(basename(path))
+  if (group) groups.set(plain(group[1]), file)
 }
 
-const target = fileURLToPath(new URL('../src/renderer/src/assets/aws/', import.meta.url))
-mkdirSync(target, { recursive: true })
 const missing = []
-for (const [id, name] of Object.entries(NAMES)) {
-  const file = found.get(plain(name))
-  if (file) copyFileSync(file, join(target, `${id}.svg`))
-  else missing.push(`${id} (${name})`)
+function copy(names, found, folder) {
+  const target = fileURLToPath(new URL(`../src/renderer/src/assets/${folder}/`, import.meta.url))
+  mkdirSync(target, { recursive: true })
+  for (const [id, name] of Object.entries(names)) {
+    const file = found.get(plain(name))
+    if (file) copyFileSync(file, join(target, `${id}.svg`))
+    else missing.push(`${id} (${name})`)
+  }
 }
-console.log(`${Object.keys(NAMES).length - missing.length} ícones copiados.`)
+copy(NAMES, services, 'aws')
+copy(GROUPS, groups, 'aws-groups')
+
+const total = Object.keys(NAMES).length + Object.keys(GROUPS).length
+console.log(`${total - missing.length} ícones copiados.`)
 if (missing.length > 0) {
   console.error(`Não encontrei no pacote: ${missing.join(', ')}`)
   process.exitCode = 1

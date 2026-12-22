@@ -82,15 +82,24 @@ Os dados do app ficam em `%APPDATA%\devforge\devforge.db` no Windows e em `~/.co
 
 - Kafka com senha e TLS
 - Assistente para criar índices a partir do EXPLAIN
-- Gerar o Docker Compose a partir do rascunho de arquitetura
+- Gerar o Docker Compose a partir de um diagrama
 
-## Simulador AWS
+## Diagramas
 
-Em **Arquiteturas → Simulador AWS**, descreva o produto e seu uso. Escolha um modelo ou peça ao Claude Code ou Codex instalado para sugerir um desenho. Essa ação envia a descrição e as premissas de uso para o agente configurado em uma pasta sem o projeto. Revise o resultado antes de aplicá-lo. O editor e os cálculos funcionam sem IA e sem credenciais AWS.
+Em **Arquiteturas**, cada projeto guarda quantos diagramas você quiser, de três tipos: **arquitetura AWS**, **arquitetura de software** e **casos de uso**. Em **Novo diagrama** você começa por um modelo, por uma descrição para a IA, por um texto Mermaid, pelos arquivos do projeto ou em branco, e vê a prévia antes de criar.
+
+- **Editor:** arraste ou clique nas peças da paleta, puxe de qualquer lado de uma peça até outra para ligar e dê dois cliques para trocar o nome. Grupos (conta, região, VPC, sub-rede, módulo) levam junto o que está dentro. Há desfazer, copiar, colar, organizar sozinho e exportar em PNG, SVG e Mermaid. Tudo é salvo sozinho.
+- **Casos de uso:** cada caso guarda objetivo, pré-condições, fluxo principal, alternativas e regras, e pode apontar as peças de outro diagrama que o atendem. A **Conferência** avisa sobre atores sem caso, casos sem ator e ligações inválidas.
+- **IA:** a descrição vai para o Claude Code ou Codex instalado, em uma pasta sem o projeto. O editor funciona sem IA.
+
+Remover um projeto do DevForge apaga também os diagramas dele.
 
 Os serviços usam os [ícones oficiais da AWS](https://aws.amazon.com/architecture/icons/), sem alterações. Eles pertencem à AWS e servem para desenhar arquiteturas; o DevForge não é um produto da AWS. Para atualizar, baixe e extraia o pacote e rode `node scripts/import-aws-icons.mjs <pasta extraída>`.
 
-- **Desenho** permite arrastar serviços, ligar saídas a entradas, renomear, excluir com **Delete**, desfazer com **Ctrl+Z**, importar o rascunho e duplicar A em B. As alternativas e a descrição ficam no armazenamento local por projeto. Copiar para o rascunho leva somente a topologia.
+## Simulador de carga
+
+Em **Arquiteturas → Simulador de carga**, escolha um ou dois diagramas AWS salvos e compare. Os cálculos funcionam sem IA e sem credenciais AWS.
+
 - **Premissas** compartilha a frequência e as horas de carga entre A e B. Cada ligação multiplica o fluxo de origem. Caminhos convergentes somam demanda. Para representar 80% de acertos de cache, use uma chamada ao cache e 0,2 ao banco por leitura. Ciclos ativos precisam ser desfeitos ou representados pela média de chamadas.
 - **Comparação** usa 10, 100, 1.000 e 10.000 usuários ativos. A demanda de entrada por segundo é usuários × requisições por minuto por usuário / 60. O limite efetivo de cada serviço é o menor entre op/s, vCPU × 1000 / ms de CPU e MiB livres × 1000 / (MiB por operação × duração em ms). CPU e RAM zeradas desativam as respectivas restrições.
 - O tempo aproximado soma, por operação, duração / (1 − utilização), ponderada por chamadas por requisição, inclusive filas e ramos paralelos tratados como trabalho serial. Ao saturar, deixa de haver estimativa estável. O custo soma valores fixos e demanda oferecida × segundos mensais × tarifa por milhão / 1.000.000.
